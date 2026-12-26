@@ -10,6 +10,7 @@ import {
   DentalCase,
   DiagnosisId,
   LetterGrade,
+  MouthLandmarksFile,
   ShiftRecord,
   StageId,
   ToolId,
@@ -732,13 +733,15 @@ function finishCase(): void {
   updateTopBar();
 }
 
+let loadedLandmarks: MouthLandmarksFile | null = null;
+
 function startShift(daily: boolean): void {
   audio.unlock();
   audio.playTap();
   const forceAhmet = !daily && new URLSearchParams(window.location.search).get("patient") === "ahmet";
   shiftCases = forceAhmet
-    ? [createAhmetBasaranCase(), ...generateShift(false).filter((c) => c.patientName !== "Ahmet Başaran").slice(0, 4)]
-    : generateShift(daily);
+    ? [createAhmetBasaranCase(undefined, loadedLandmarks), ...generateShift(false, undefined, loadedLandmarks).filter((c) => c.patientName !== "Ahmet Başaran").slice(0, 4)]
+    : generateShift(daily, undefined, loadedLandmarks);
   shiftHistory = [];
   combo = 0;
   maxCombo = 0;
@@ -868,7 +871,8 @@ function gameTick(): void {
   }
 }
 
-void mouth.loadAssets().then(() => {
+void mouth.loadAssets().then((meta) => {
+  loadedLandmarks = meta;
   showToast("Poliklinik hazır.");
   gameTick();
 });

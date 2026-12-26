@@ -33,6 +33,7 @@ export class MouthScene {
   private upperJaw: THREE.Mesh | null = null;
   private lowerJaw: THREE.Mesh | null = null;
   private lowerJawAhmet: THREE.Mesh | null = null;
+  private ahmetRidgesGroup = new THREE.Group();
   private lowerJawPivot = new THREE.Group();
   private lowerBaseRotX = 0;
   private toolGroup = new THREE.Group();
@@ -287,6 +288,9 @@ export class MouthScene {
             this.lowerJawPivot.add(m);
           }
         });
+        this.buildAhmetEdentulousRidges(meta.tmjPivot);
+        this.ahmetRidgesGroup.visible = false;
+        this.lowerJawPivot.add(this.ahmetRidgesGroup);
       } catch (err) {
         console.warn("[DentistCivanim] Could not load lower_jaw_ahmet.glb:", err);
       }
@@ -346,6 +350,95 @@ export class MouthScene {
     tongue.position.set(0, 0, 0);
     tongue.receiveShadow = true;
     this.lowerJawPivot.add(tongue);
+  }
+
+  /**
+   * Builds smooth, watertight procedural coral-pink healed alveolar ridges and
+   * rounded enamel proximal wall seals for Ahmet Başaran's extracted 46 & 36 sites
+   * (zero non-manifold fan stripes, zero white enamel bleed, zero holes).
+   */
+  private buildAhmetEdentulousRidges(tmjPivot: [number, number, number]): void {
+    this.ahmetRidgesGroup.clear();
+    const gingivaMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcc7276,
+      roughness: 0.24,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.08,
+      metalness: 0.0,
+    });
+    const enamelSealMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe7e2d7,
+      roughness: 0.22,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.12,
+      metalness: 0.0,
+    });
+
+    const sites = [
+      {
+        name: "ahmet_ridge_46",
+        zStart: -0.94,
+        zEnd: 0.06,
+        xAtZ: (z: number) => -2.02 + 0.30 * (z + 0.42),
+        yCrestAtZ: (z: number) => -1.70 - 0.68 * z,
+      },
+      {
+        name: "ahmet_ridge_36",
+        zStart: -1.02,
+        zEnd: 0.02,
+        xAtZ: (z: number) => 2.05 - 0.30 * (z + 0.48),
+        yCrestAtZ: (z: number) => -1.72 - 0.66 * z,
+      },
+    ];
+
+    for (const s of sites) {
+      const zMid = 0.5 * (s.zStart + s.zEnd);
+      const zHalf = 0.5 * (s.zEnd - s.zStart);
+      const geom = new THREE.SphereGeometry(1.0, 36, 24);
+      const pos = geom.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const xUnit = pos.getX(i);
+        const yUnit = pos.getY(i);
+        const zUnit = pos.getZ(i);
+        const zWorld = zMid + zUnit * zHalf;
+        const taper = Math.sqrt(Math.max(0.28, 1.0 - zUnit * zUnit * 0.48));
+        const halfW = 0.54 * taper;
+        const xWorld = s.xAtZ(zWorld) + xUnit * halfW;
+        const yOff = yUnit >= 0 ? Math.pow(yUnit, 0.70) * 0.16 * taper : yUnit * 0.85;
+        const yWorld = s.yCrestAtZ(zWorld) + yOff;
+        pos.setXYZ(
+          i,
+          xWorld - tmjPivot[0],
+          yWorld - tmjPivot[1],
+          zWorld - tmjPivot[2]
+        );
+      }
+      geom.computeVertexNormals();
+      const ridge = new THREE.Mesh(geom, gingivaMat);
+      ridge.name = s.name;
+      ridge.castShadow = true;
+      ridge.receiveShadow = true;
+      this.ahmetRidgesGroup.add(ridge);
+    }
+
+    const seals: Array<{ name: string; pos: [number, number, number]; radii: [number, number, number] }> = [
+      { name: "ahmet_seal_47", pos: [-2.22, -1.16, -0.83], radii: [0.46, 0.34, 0.08] },
+      { name: "ahmet_seal_37", pos: [2.24, -1.15, -0.94], radii: [0.46, 0.34, 0.08] },
+    ];
+    for (const seal of seals) {
+      const sg = new THREE.SphereGeometry(1.0, 20, 16);
+      sg.scale(seal.radii[0], seal.radii[1], seal.radii[2]);
+      const sm = new THREE.Mesh(sg, enamelSealMat);
+      sm.name = seal.name;
+      sm.position.set(
+        seal.pos[0] - tmjPivot[0],
+        seal.pos[1] - tmjPivot[1],
+        seal.pos[2] - tmjPivot[2]
+      );
+      sm.castShadow = true;
+      sm.receiveShadow = true;
+      this.ahmetRidgesGroup.add(sm);
+    }
   }
 
   /** Subtle warm intraoral fill light (dark clinic studio backdrop replaces artificial maroon spheres). */
@@ -459,6 +552,7 @@ export class MouthScene {
     const isEdentulous = Boolean(c.missingLowerFirstMolars && this.lowerJawAhmet);
     if (this.lowerJaw) this.lowerJaw.visible = !isEdentulous;
     if (this.lowerJawAhmet) this.lowerJawAhmet.visible = isEdentulous;
+    this.ahmetRidgesGroup.visible = isEdentulous;
 
     const lm = this.landmarksData.landmarks[c.toothFamily];
     this.activeLandmark = lm;
@@ -477,7 +571,7 @@ export class MouthScene {
       }
       this.cavity.group.removeFromParent();
       this.activeJawMesh.add(this.cavity.group);
-      this.cavity.configureForCase(c, this.activeJawMesh, center, normal, tangent, bitangent);
+      this.cavity.configureForCase(c, this.activeJawMesh, center, normal, tangent, bitangent, lm.patchRadius);
     }
 
     this.setCameraPreset("buccal");
@@ -509,20 +603,21 @@ export class MouthScene {
       .transformDirection(this.activeJawMesh.matrixWorld)
       .normalize();
 
+    const sideSign = worldC.x >= 0 ? 1 : -1;
     if (preset === "occlusal") {
-      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.75).add(new THREE.Vector3(-0.35, 0.0, 1.35));
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.75).add(new THREE.Vector3(sideSign * 0.35, 0.0, 1.35));
       this.camGoalTarget.copy(worldC);
     } else if (preset === "buccal") {
       // Clinical chair overview framing BOTH arches + flat resting tongue comfortably inside cockpit!
       const isPortrait = this.camera.aspect < 0.85;
-      this.camGoalPos.set(worldC.x * 0.28 - 0.65, isUpper ? 0.35 : -0.2, isPortrait ? 13.8 : 11.2);
-      this.camGoalTarget.set(worldC.x * 0.18, 0.0, 0.05);
+      this.camGoalPos.set(worldC.x * 0.38 + sideSign * 0.55, isUpper ? 0.35 : -0.2, isPortrait ? 13.8 : 11.2);
+      this.camGoalTarget.set(worldC.x * 0.22, 0.0, 0.05);
     } else if (preset === "proximal") {
-      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.1).add(new THREE.Vector3(-2.0, isUpper ? -0.35 : 0.35, 1.4));
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.05).add(new THREE.Vector3(sideSign * 1.9, isUpper ? -0.35 : 0.35, 1.45));
       this.camGoalTarget.copy(worldC);
     } else {
       // Loupe macro close-up (strictly > minDistance=1.05 with telephoto FOV=30 => ZERO camera hopping!)
-      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.25).add(new THREE.Vector3(-0.14, 0.0, 0.32));
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.25).add(new THREE.Vector3(sideSign * 0.14, 0.0, 0.32));
       this.camGoalTarget.copy(worldC);
     }
     this.isTweeningCam = true;

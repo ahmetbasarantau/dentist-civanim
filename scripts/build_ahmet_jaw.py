@@ -161,7 +161,7 @@ def build_proximal_cap(boundary_edges, pos, col, uv, z_cut: float, out_z_sign: f
         pa, pb = pos[a], pos[b]
         if pa[0] * x_sign < 1.25 or pb[0] * x_sign < 1.25:
             continue
-        if abs(pa[2] - z_cut) > 0.085 or abs(pb[2] - z_cut) > 0.085:
+        if abs(pa[2] - z_cut) > 0.025 or abs(pb[2] - z_cut) > 0.025:
             continue
         if max(pa[1], pb[1]) < y_gum_fn(z_cut) - 0.18:
             continue
@@ -177,36 +177,44 @@ def build_proximal_cap(boundary_edges, pos, col, uv, z_cut: float, out_z_sign: f
 
     centroid = pts.mean(axis=0).astype(np.float32)
     # Slight gentle rounding protruding into extraction gap
-    centroid[2] += 0.032 * out_z_sign
+    centroid[2] += 0.015 * out_z_sign
 
-    # Average proximal crown color, keeping G (AO) clean >= 0.90 so ZERO dark seam appears!
-    c_mean = cols.mean(axis=0).astype(np.float32)
-    c_mean[1] = max(0.90, float(c_mean[1]))
-    c_mean[3] = 0.0
     uv_mean = uvs.mean(axis=0).astype(np.float32)
 
     # Create dedicated unshared vertices for crisp smooth proximal shading (no dark sulcus normal bleed!)
-    # Remap original boundary edge vertices to duplicated cap vertices
+    # Use a 360° angle-sorted closed convex fan around centroid so ZERO '^'-shaped bottom holes remain!
+    y_gum_cut = y_gum_fn(z_cut)
     vlist = sorted(vset)
-    vmap = {old: i for i, old in enumerate(vlist)}
+    angles = np.array(
+        [math.atan2(float(pos[i][1] - centroid[1]), float(pos[i][0] - centroid[0])) for i in vlist],
+        dtype=np.float32,
+    )
+    order = np.argsort(angles)
+    vlist = [vlist[int(k)] for k in order]
+
     cap_pos = [pos[i].copy() for i in vlist]
     cap_col = []
     for i in vlist:
-        cc = col[i].copy()
-        cc[1] = max(0.90, float(cc[1]))  # erase dark interproximal sulcus AO at the cut rim!
-        cc[3] = 0.0
-        cap_col.append(cc)
+        if float(pos[i][1]) <= y_gum_cut + 0.12:
+            cap_col.append(np.array([0.0, 0.95, 0.0, 0.0], dtype=np.float32))
+        else:
+            cap_col.append(np.array([1.0, 0.95, 0.65, 0.0], dtype=np.float32))
     cap_uv = [uv[i].copy() for i in vlist]
 
     center_idx = len(cap_pos)
     cap_pos.append(centroid)
-    cap_col.append(c_mean)
+    if float(centroid[1]) <= y_gum_cut + 0.12:
+        cap_col.append(np.array([0.0, 0.95, 0.0, 0.0], dtype=np.float32))
+    else:
+        cap_col.append(np.array([1.0, 0.95, 0.65, 0.0], dtype=np.float32))
     cap_uv.append(uv_mean)
 
     out_dir = np.array([0.0, 0.0, out_z_sign], dtype=np.float32)
     cap_tris = []
-    for a, b in edges:
-        ia, ib = vmap[a], vmap[b]
+    k = len(vlist)
+    for i in range(k):
+        ia = i
+        ib = (i + 1) % k
         pa, pb, pc = cap_pos[ia], cap_pos[ib], cap_pos[center_idx]
         n = np.cross(pb - pa, pc - pa)
         if np.dot(n, out_dir) < 0:
@@ -257,24 +265,24 @@ def build_gingiva_ridge_saddle(pos, col, z_min: float, z_max: float, x_sign: flo
         po = np.array([0.0, 2.52])
         pi = np.array([0.0, 1.48])
 
-    # Tuck saddle cleanly inside adjacent tooth collars (-0.14..+0.14) => ZERO V-gap!
-    zs = np.linspace(z_min - 0.14, z_max + 0.14, nv)
+    # Tuck saddle strictly INSIDE the real jaw walls so ZERO rectangular pink flaps protrude!
+    zs = np.linspace(z_min - 0.10, z_max + 0.10, nv)
     us = np.linspace(-1.0, 1.0, nu)  # -1 lingual edge, 0 rounded crest, +1 buccal edge
 
     verts = np.zeros((nv, nu, 3), dtype=np.float32)
     uvs = np.zeros((nv, nu, 2), dtype=np.float32)
     for j, z in enumerate(zs):
-        x_outer = float(np.polyval(po, z)) + 0.02
-        x_inner = float(np.polyval(pi, z)) - 0.02
+        x_outer = float(np.polyval(po, z)) - 0.03
+        x_inner = float(np.polyval(pi, z)) + 0.03
         x_mid = 0.5 * (x_outer + x_inner)
         half_w = 0.5 * max(0.35, x_outer - x_inner)
-        y_top = y_gum_fn(z) + 0.08
+        y_top = y_gum_fn(z) + 0.10
         for i, u in enumerate(us):
-            # Rounded arch cross-section: flat-topped healed ridge curving deeply into gum walls
+            # Rounded arch cross-section: smooth healed ridge curving smoothly into buccal & lingual walls
             ax = x_mid + u * half_w
             x = ax * x_sign
             flank = abs(u)
-            y_drop = 0.52 * (flank ** 2.0)
+            y_drop = 0.42 * (flank ** 2.0)
             y = y_top - y_drop
             verts[j, i] = [x, y, z]
             uvs[j, i] = [0.5 + 0.35 * u, (z + 2.0) * 1.4]
@@ -334,8 +342,8 @@ def main():
     print(f"Loaded LowerJaw: {len(pos)} verts, {len(tris)} tris")
 
     zones = [
-        {"name": "46", "x_sign": -1.0, "z_min": -0.775, "z_max": -0.155, "y_gum": lambda z: -1.96 - 0.64 * z},
-        {"name": "36", "x_sign": +1.0, "z_min": -0.885, "z_max": -0.165, "y_gum": lambda z: -1.92 - 0.58 * z},
+        {"name": "46", "x_sign": -1.0, "z_min": -0.775, "z_max": -0.010, "y_gum": lambda z: -1.94 - 0.36 * z},
+        {"name": "36", "x_sign": +1.0, "z_min": -0.900, "z_max": -0.050, "y_gum": lambda z: -2.02 - 0.56 * z},
     ]
 
     # 1. Physically delete ALL vertices/triangles of BOTH lower 1st molars (36 & 46)!
@@ -361,33 +369,25 @@ def main():
     pos, nrm, uv, col, tris_cut = pos[used], nrm[used], uv[used], col[used], remap[tris_cut].astype(np.uint32)
     print(f"  Compacted surviving jaw (0 healthy triangles dropped): {len(pos)} verts, {len(tris_cut)} tris")
 
-    # 2. Cleanly cap all 4 exposed proximal tooth walls (47 mesial, 45 distal, 37 mesial, 35 distal)
-    b_edges = find_boundary_edges(tris_cut)
-    parts_p, parts_n, parts_u, parts_c, parts_t = [pos], [nrm], [uv], [col], [tris_cut]
-    v_off = len(pos)
-
+    # Paint surviving gingival collar vertices inside extraction zones pure coral-pink gingiva
     for z in zones:
-        for label, z_cut, out_z in (("distal/2nd-molar", z["z_min"], +1.0), ("mesial/2nd-premolar", z["z_max"], -1.0)):
-            cp, cn, cu, cc, ct = build_proximal_cap(b_edges, pos, col, uv, z_cut, out_z, z["x_sign"], z["y_gum"])
-            print(f"  Cap {z['name']} {label}: {len(cp)} verts, {len(ct)} tris")
-            if len(ct) > 0:
-                parts_p.append(cp); parts_n.append(cn); parts_u.append(cu); parts_c.append(cc)
-                parts_t.append(ct + v_off)
-                v_off += len(cp)
+        m = (
+            (pos[:, 0] * z["x_sign"] > 1.10)
+            & (pos[:, 2] >= z["z_min"] - 0.04)
+            & (pos[:, 2] <= z["z_max"] + 0.04)
+            & (pos[:, 1] <= z["y_gum"](pos[:, 2]) + 0.14)
+        )
+        print(f"  Zone {z['name']}: painting {int(m.sum())} collar/ridge vertices coral-pink")
+        col[m, 0] = 0.0
+        col[m, 1] = np.maximum(col[m, 1], 0.92)
 
-        # 3. Insert smooth coral-pink healed alveolar gingiva ridge saddle!
-        sp, sn, su, sc, st = build_gingiva_ridge_saddle(pos, col, z["z_min"], z["z_max"], z["x_sign"], z["y_gum"])
-        print(f"  Gingiva saddle {z['name']}: {len(sp)} verts, {len(st)} tris")
-        parts_p.append(sp); parts_n.append(sn); parts_u.append(su); parts_c.append(sc)
-        parts_t.append(st + v_off)
-        v_off += len(sp)
-
-    # Also softly clean dark sulcus AO along the thin remaining enamel collar right at z_min/z_max
-    final_p = np.vstack(parts_p).astype(np.float32) - tmj_pivot
-    final_n = np.vstack(parts_n).astype(np.float32)
-    final_u = np.vstack(parts_u).astype(np.float32)
-    final_c = np.vstack(parts_c).astype(np.float32)
-    final_t = np.vstack(parts_t).astype(np.uint32).ravel()
+    # Export ONLY the clean surviving LowerJawAhmet shell; smooth closed 3D healed gingiva ridges
+    # and 47/37 proximal wall seals are mounted cleanly as procedural solids in MouthScene.ts!
+    final_p = (pos - tmj_pivot).astype(np.float32)
+    final_n = nrm.astype(np.float32)
+    final_u = uv.astype(np.float32)
+    final_c = col.astype(np.float32)
+    final_t = tris_cut.astype(np.uint32).ravel()
 
     write_single_node_glb(RAW_OUT, "LowerJawAhmet", final_p, final_n, final_u, final_c, final_t, meta["tmjPivot"])
     print(f"✓ Wrote {RAW_OUT.name}: {RAW_OUT.stat().st_size / 1e6:.2f} MB")

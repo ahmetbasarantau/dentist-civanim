@@ -161,10 +161,13 @@ export class CavityEngine {
     centerLocal: THREE.Vector3,
     normalLocal: THREE.Vector3,
     tangentLocal: THREE.Vector3,
-    bitangentLocal: THREE.Vector3
+    bitangentLocal: THREE.Vector3,
+    patchRadiusOverride?: number
   ): void {
     this.activeCase = c;
-    this.patchRadius = c.toothFamily === "molar_46" ? 0.38 : c.toothFamily === "premolar_14" ? 0.32 : 0.30;
+    this.patchRadius =
+      patchRadiusOverride ??
+      (c.fdi % 10 >= 6 ? 0.36 : c.fdi % 10 >= 4 ? 0.30 : 0.27);
     this.dyeApplied = false;
     this.pulpExposed = false;
     this.mtaCapped = false;
@@ -249,20 +252,24 @@ export class CavityEngine {
         this.basePositions[idx * 3 + 2] = localPt.z;
 
         // Build organic caries lesion matching the EXACT radiograph location:
-        //   Black I / V -> central fossa; Black II -> proximal marginal ridge; Black III -> proximal corner!
-        if (c.cariesDepthFraction > 0.05) {
+        //   occlusal -> central fossa; mesial/distal -> side proximal wall; cervical -> gingival margin!
+        if (c.cariesDepthFraction > 0.05 && c.cariesLocation !== "none") {
           let rx = 0.30;
           let ry = 0.28;
           let offX = 0.0;
           let offY = 0.0;
-          if (c.blackClass === "Black II") {
-            rx = 0.26;
+          if (c.cariesLocation === "mesial") {
+            rx = 0.24;
             ry = 0.32;
+            offX = -0.22;
+          } else if (c.cariesLocation === "distal") {
+            rx = 0.24;
+            ry = 0.32;
+            offX = 0.22;
+          } else if (c.cariesLocation === "cervical") {
+            rx = 0.34;
+            ry = 0.19;
             offY = 0.22;
-          } else if (c.blackClass === "Black III") {
-            rx = 0.25;
-            ry = 0.32;
-            offX = 0.20;
           }
           const wob = 0.055 * Math.sin(u * 19.0 + v * 7.0) + 0.04 * Math.cos(v * 23.0 - u * 11.0);
           const dx = (u - 0.5 - offX) / rx;
@@ -355,19 +362,19 @@ export class CavityEngine {
 
     // Build endo canal orifice markers for ALL carious cases so player chooses freely (no spoilers!)
     if (c.cariesDepthFraction > 0.05) {
-      const layouts: Record<string, Array<[number, number]>> = {
-        molar_46: [
+      const layoutsByCount: Record<number, Array<[number, number]>> = {
+        3: [
           [0.37, 0.40],
           [0.37, 0.60],
           [0.63, 0.50],
         ],
-        premolar_14: [
+        2: [
           [0.50, 0.38],
           [0.50, 0.62],
         ],
-        incisor_11: [[0.50, 0.50]],
+        1: [[0.50, 0.50]],
       };
-      const pts = layouts[c.toothFamily] ?? [[0.5, 0.5]];
+      const pts = layoutsByCount[c.canalNames.length] ?? [[0.5, 0.5]];
       c.canalNames.forEach((name, idx) => {
         const [u, v] = pts[idx] ?? [0.5, 0.5];
         const m = new THREE.Mesh(

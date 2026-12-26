@@ -7,229 +7,1555 @@
   ],
   "recommendedOpenAngleRad": 0.0,
   "landmarks": {
-    "molar_46": {
-      "key": "molar_46",
-      "fdi": 46,
-      "jaw": "LowerJaw",
+    "fdi_17": {
+      "key": "fdi_17",
+      "fdi": 17,
+      "jaw": "UpperJaw",
+      "label": "Üst Sağ 2. Molar (17)",
+      "toothType": "upper_molar",
+      "canals": [
+        "MB",
+        "DB",
+        "P"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": false,
+      "isAnterior": false,
       "position": [
-        -1.96,
-        -1.14,
-        -0.44
+        -2.6263,
+        -0.1174,
+        -1.256
       ],
       "normal": [
-        0.2368,
-        0.8762,
-        0.4197
+        -0.2212,
+        -0.872,
+        0.4366
       ],
       "tangent": [
-        -0.9654,
-        0.2609,
-        0.0
+        -0.0493,
+        -0.4371,
+        -0.898
       ],
       "bitangent": [
-        -0.1095,
-        -0.4052,
-        0.9077
+        0.974,
+        -0.2201,
+        0.0537
       ],
-      "theta": -0.78
+      "theta": -1.4781
     },
-    "premolar_14": {
-      "key": "premolar_14",
+    "fdi_16": {
+      "key": "fdi_16",
+      "fdi": 16,
+      "jaw": "UpperJaw",
+      "label": "Üst Sağ 1. Molar (16)",
+      "toothType": "upper_molar",
+      "canals": [
+        "MB",
+        "DB",
+        "P"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        -2.3837,
+        0.3744,
+        -0.3849
+      ],
+      "normal": [
+        -0.2559,
+        -0.8726,
+        0.4161
+      ],
+      "tangent": [
+        -0.3727,
+        -0.3081,
+        -0.8753
+      ],
+      "bitangent": [
+        0.892,
+        -0.3791,
+        -0.2464
+      ],
+      "theta": -1.1332
+    },
+    "fdi_15": {
+      "key": "fdi_15",
+      "fdi": 15,
+      "jaw": "UpperJaw",
+      "label": "Üst Sağ 2. Premolar (15)",
+      "toothType": "upper_premolar",
+      "canals": [
+        "B",
+        "P"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        -2.0385,
+        0.8566,
+        0.3763
+      ],
+      "normal": [
+        -0.1543,
+        -0.8317,
+        0.5333
+      ],
+      "tangent": [
+        -0.6178,
+        -0.34,
+        -0.709
+      ],
+      "bitangent": [
+        0.771,
+        -0.4389,
+        -0.4614
+      ],
+      "theta": -0.8268
+    },
+    "fdi_14": {
+      "key": "fdi_14",
       "fdi": 14,
       "jaw": "UpperJaw",
+      "label": "Üst Sağ 1. Premolar (14)",
+      "toothType": "upper_premolar",
+      "canals": [
+        "B",
+        "P"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": false,
+      "isAnterior": false,
       "position": [
-        -1.8296,
-        1.3199,
-        0.8306
+        -1.729,
+        1.3105,
+        0.89
       ],
       "normal": [
-        0.1283,
-        -0.956,
-        0.264
+        -0.1748,
+        -0.8439,
+        0.5072
       ],
       "tangent": [
-        0.9911,
-        0.133,
-        -0.0
+        -0.783,
+        -0.1932,
+        -0.5912
       ],
       "bitangent": [
-        -0.0351,
-        0.2616,
-        0.9645
+        0.5969,
+        -0.5005,
+        -0.627
       ],
-      "theta": -0.5
+      "theta": -0.6263
     },
-    "incisor_11": {
-      "key": "incisor_11",
+    "fdi_13": {
+      "key": "fdi_13",
+      "fdi": 13,
+      "jaw": "UpperJaw",
+      "label": "Üst Sağ Kanin (13)",
+      "toothType": "upper_canine",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.27,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        -1.5509,
+        2.3011,
+        1.557
+      ],
+      "normal": [
+        -0.7196,
+        0.3693,
+        0.588
+      ],
+      "tangent": [
+        0.6328,
+        -0.0,
+        0.7743
+      ],
+      "bitangent": [
+        0.286,
+        0.9293,
+        -0.2337
+      ],
+      "theta": -0.4695
+    },
+    "fdi_12": {
+      "key": "fdi_12",
+      "fdi": 12,
+      "jaw": "UpperJaw",
+      "label": "Üst Sağ Lateral (12)",
+      "toothType": "upper_lateral",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.25,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        -1.0106,
+        2.5203,
+        1.9788
+      ],
+      "normal": [
+        -0.4491,
+        0.4375,
+        0.779
+      ],
+      "tangent": [
+        0.8663,
+        -0.0,
+        0.4995
+      ],
+      "bitangent": [
+        0.2186,
+        0.8992,
+        -0.3791
+      ],
+      "theta": -0.2827
+    },
+    "fdi_11": {
+      "key": "fdi_11",
       "fdi": 11,
       "jaw": "UpperJaw",
+      "label": "Üst Sağ Santral (11)",
+      "toothType": "upper_central",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.28,
+      "requiresIANB": false,
+      "isAnterior": true,
       "position": [
-        -0.4488,
-        2.5296,
-        1.9167
+        -0.4111,
+        2.6654,
+        2.1431
       ],
       "normal": [
-        -0.0784,
-        0.1861,
-        0.9794
+        -0.0234,
+        0.6448,
+        0.764
       ],
       "tangent": [
-        0.0,
-        -0.9824,
-        0.1867
+        0.9995,
+        -0.0,
+        0.0306
       ],
       "bitangent": [
-        0.9969,
-        0.0146,
-        0.077
+        0.0197,
+        0.7643,
+        -0.6445
       ],
-      "theta": -0.11
+      "theta": -0.1124
+    },
+    "fdi_21": {
+      "key": "fdi_21",
+      "fdi": 21,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol Santral (21)",
+      "toothType": "upper_central",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.28,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        0.3249,
+        2.5292,
+        2.204
+      ],
+      "normal": [
+        0.13,
+        0.3102,
+        0.9417
+      ],
+      "tangent": [
+        0.9906,
+        0.0,
+        -0.1368
+      ],
+      "bitangent": [
+        -0.0424,
+        0.9507,
+        -0.3073
+      ],
+      "theta": 0.0875
+    },
+    "fdi_22": {
+      "key": "fdi_22",
+      "fdi": 22,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol Lateral (22)",
+      "toothType": "upper_lateral",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.25,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        0.9836,
+        2.4752,
+        1.9103
+      ],
+      "normal": [
+        0.5769,
+        0.5951,
+        0.5595
+      ],
+      "tangent": [
+        0.6962,
+        0.0,
+        -0.7179
+      ],
+      "bitangent": [
+        -0.4272,
+        0.8037,
+        -0.4143
+      ],
+      "theta": 0.2808
+    },
+    "fdi_23": {
+      "key": "fdi_23",
+      "fdi": 23,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol Kanin (23)",
+      "toothType": "upper_canine",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.27,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        1.4497,
+        2.1791,
+        1.5248
+      ],
+      "normal": [
+        0.631,
+        0.4367,
+        0.6412
+      ],
+      "tangent": [
+        0.7127,
+        0.0,
+        -0.7014
+      ],
+      "bitangent": [
+        -0.3063,
+        0.8996,
+        -0.3112
+      ],
+      "theta": 0.4469
+    },
+    "fdi_24": {
+      "key": "fdi_24",
+      "fdi": 24,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol 1. Premolar (24)",
+      "toothType": "upper_premolar",
+      "canals": [
+        "B",
+        "P"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        1.6726,
+        1.2641,
+        0.7907
+      ],
+      "normal": [
+        -0.0453,
+        -0.8626,
+        0.5038
+      ],
+      "tangent": [
+        -0.7389,
+        0.3684,
+        0.5642
+      ],
+      "bitangent": [
+        -0.6722,
+        -0.3467,
+        -0.6541
+      ],
+      "theta": 0.6307
+    },
+    "fdi_25": {
+      "key": "fdi_25",
+      "fdi": 25,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol 2. Premolar (25)",
+      "toothType": "upper_premolar",
+      "canals": [
+        "B",
+        "P"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        1.8343,
+        0.759,
+        0.2331
+      ],
+      "normal": [
+        -0.0394,
+        -0.8811,
+        0.4713
+      ],
+      "tangent": [
+        -0.611,
+        0.3945,
+        0.6863
+      ],
+      "bitangent": [
+        -0.7906,
+        -0.261,
+        -0.5539
+      ],
+      "theta": 0.8138
+    },
+    "fdi_26": {
+      "key": "fdi_26",
+      "fdi": 26,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol 1. Molar (26)",
+      "toothType": "upper_molar",
+      "canals": [
+        "MB",
+        "DB",
+        "P"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        2.0174,
+        0.2203,
+        -0.5086
+      ],
+      "normal": [
+        0.2604,
+        -0.8449,
+        0.4673
+      ],
+      "tangent": [
+        -0.3776,
+        0.3563,
+        0.8547
+      ],
+      "bitangent": [
+        -0.8886,
+        -0.399,
+        -0.2263
+      ],
+      "theta": 1.114
+    },
+    "fdi_27": {
+      "key": "fdi_27",
+      "fdi": 27,
+      "jaw": "UpperJaw",
+      "label": "Üst Sol 2. Molar (27)",
+      "toothType": "upper_molar",
+      "canals": [
+        "MB",
+        "DB",
+        "P"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": false,
+      "isAnterior": false,
+      "position": [
+        2.4333,
+        -0.2987,
+        -1.3494
+      ],
+      "normal": [
+        0.165,
+        -0.8697,
+        0.4651
+      ],
+      "tangent": [
+        -0.0184,
+        0.4688,
+        0.8831
+      ],
+      "bitangent": [
+        -0.9861,
+        -0.1543,
+        0.0614
+      ],
+      "theta": 1.509
+    },
+    "fdi_47": {
+      "key": "fdi_47",
+      "fdi": 47,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ 2. Molar (47)",
+      "toothType": "lower_molar",
+      "canals": [
+        "MB",
+        "ML",
+        "D"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        -2.3947,
+        -0.5466,
+        -1.2487
+      ],
+      "normal": [
+        0.2522,
+        0.808,
+        0.5325
+      ],
+      "tangent": [
+        0.0522,
+        -0.5608,
+        0.8263
+      ],
+      "bitangent": [
+        0.9663,
+        -0.1806,
+        -0.1836
+      ],
+      "theta": -1.4662
+    },
+    "fdi_46": {
+      "key": "fdi_46",
+      "fdi": 46,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ 1. Molar (46)",
+      "toothType": "lower_molar",
+      "canals": [
+        "MB",
+        "ML",
+        "D"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        -2.0883,
+        -1.1404,
+        -0.43
+      ],
+      "normal": [
+        0.1979,
+        0.8715,
+        0.4486
+      ],
+      "tangent": [
+        0.3672,
+        -0.4903,
+        0.7905
+      ],
+      "bitangent": [
+        0.9089,
+        0.0083,
+        -0.417
+      ],
+      "theta": -1.0973
+    },
+    "fdi_45": {
+      "key": "fdi_45",
+      "fdi": 45,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ 2. Premolar (45)",
+      "toothType": "lower_premolar",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        -1.7749,
+        -1.5958,
+        0.2877
+      ],
+      "normal": [
+        0.1087,
+        0.9456,
+        0.3066
+      ],
+      "tangent": [
+        0.6574,
+        -0.2997,
+        0.6914
+      ],
+      "bitangent": [
+        0.7457,
+        0.1264,
+        -0.6542
+      ],
+      "theta": -0.7818
+    },
+    "fdi_44": {
+      "key": "fdi_44",
+      "fdi": 44,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ 1. Premolar (44)",
+      "toothType": "lower_premolar",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        -1.4346,
+        -1.9821,
+        0.8018
+      ],
+      "normal": [
+        0.182,
+        0.926,
+        0.3308
+      ],
+      "tangent": [
+        0.7884,
+        -0.3384,
+        0.5137
+      ],
+      "bitangent": [
+        0.5876,
+        0.1673,
+        -0.7917
+      ],
+      "theta": -0.5573
+    },
+    "fdi_43": {
+      "key": "fdi_43",
+      "fdi": 43,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ Kanin (43)",
+      "toothType": "canine",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.27,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        -1.1667,
+        -2.8028,
+        1.358
+      ],
+      "normal": [
+        -0.5437,
+        -0.4906,
+        0.6809
+      ],
+      "tangent": [
+        0.7814,
+        -0.0,
+        0.624
+      ],
+      "bitangent": [
+        -0.3062,
+        0.8714,
+        0.3834
+      ],
+      "theta": -0.3876
+    },
+    "fdi_42": {
+      "key": "fdi_42",
+      "fdi": 42,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ Lateral (42)",
+      "toothType": "lower_incisor",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.23,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        -0.7649,
+        -2.7164,
+        1.6818
+      ],
+      "normal": [
+        -0.5287,
+        -0.3762,
+        0.7609
+      ],
+      "tangent": [
+        0.8212,
+        -0.0,
+        0.5706
+      ],
+      "bitangent": [
+        -0.2147,
+        0.9265,
+        0.3089
+      ],
+      "theta": -0.2359
+    },
+    "fdi_41": {
+      "key": "fdi_41",
+      "fdi": 41,
+      "jaw": "LowerJaw",
+      "label": "Alt Sağ Santral (41)",
+      "toothType": "lower_incisor",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.23,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        -0.2317,
+        -2.6863,
+        1.8198
+      ],
+      "normal": [
+        -0.1441,
+        -0.3865,
+        0.9109
+      ],
+      "tangent": [
+        0.9877,
+        -0.0,
+        0.1563
+      ],
+      "bitangent": [
+        -0.0604,
+        0.9223,
+        0.3818
+      ],
+      "theta": -0.0697
+    },
+    "fdi_31": {
+      "key": "fdi_31",
+      "fdi": 31,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol Santral (31)",
+      "toothType": "lower_incisor",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.23,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        0.2332,
+        -2.6996,
+        1.7672
+      ],
+      "normal": [
+        0.1341,
+        -0.5207,
+        0.8432
+      ],
+      "tangent": [
+        0.9876,
+        0.0,
+        -0.1571
+      ],
+      "bitangent": [
+        0.0818,
+        0.8538,
+        0.5142
+      ],
+      "theta": 0.0713
+    },
+    "fdi_32": {
+      "key": "fdi_32",
+      "fdi": 32,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol Lateral (32)",
+      "toothType": "lower_incisor",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.23,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        0.718,
+        -2.7054,
+        1.6266
+      ],
+      "normal": [
+        0.266,
+        -0.6522,
+        0.7098
+      ],
+      "tangent": [
+        0.9364,
+        0.0,
+        -0.3509
+      ],
+      "bitangent": [
+        0.2289,
+        0.758,
+        0.6107
+      ],
+      "theta": 0.2257
+    },
+    "fdi_33": {
+      "key": "fdi_33",
+      "fdi": 33,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol Kanin (33)",
+      "toothType": "canine",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.27,
+      "requiresIANB": false,
+      "isAnterior": true,
+      "position": [
+        1.1529,
+        -2.7462,
+        1.3396
+      ],
+      "normal": [
+        0.4673,
+        -0.5759,
+        0.6708
+      ],
+      "tangent": [
+        0.8205,
+        0.0,
+        -0.5716
+      ],
+      "bitangent": [
+        0.3292,
+        0.8175,
+        0.4725
+      ],
+      "theta": 0.3857
+    },
+    "fdi_34": {
+      "key": "fdi_34",
+      "fdi": 34,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol 1. Premolar (34)",
+      "toothType": "lower_premolar",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        1.44,
+        -1.9826,
+        0.7983
+      ],
+      "normal": [
+        -0.2552,
+        0.8996,
+        0.3543
+      ],
+      "tangent": [
+        0.7619,
+        0.4128,
+        -0.4991
+      ],
+      "bitangent": [
+        -0.5952,
+        0.1426,
+        -0.7908
+      ],
+      "theta": 0.5597
+    },
+    "fdi_35": {
+      "key": "fdi_35",
+      "fdi": 35,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol 2. Premolar (35)",
+      "toothType": "lower_premolar",
+      "canals": [
+        "C"
+      ],
+      "patchRadius": 0.3,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        1.8194,
+        -1.5613,
+        0.2162
+      ],
+      "normal": [
+        -0.2641,
+        0.8599,
+        0.4368
+      ],
+      "tangent": [
+        0.5735,
+        0.5042,
+        -0.6457
+      ],
+      "bitangent": [
+        -0.7754,
+        0.08,
+        -0.6263
+      ],
+      "theta": 0.8146
+    },
+    "fdi_36": {
+      "key": "fdi_36",
+      "fdi": 36,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol 1. Molar (36)",
+      "toothType": "lower_molar",
+      "canals": [
+        "MB",
+        "ML",
+        "D"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        2.1148,
+        -1.0741,
+        -0.5422
+      ],
+      "normal": [
+        -0.2587,
+        0.8267,
+        0.4997
+      ],
+      "tangent": [
+        0.3111,
+        0.5611,
+        -0.7671
+      ],
+      "bitangent": [
+        -0.9145,
+        -0.043,
+        -0.4024
+      ],
+      "theta": 1.1455
+    },
+    "fdi_37": {
+      "key": "fdi_37",
+      "fdi": 37,
+      "jaw": "LowerJaw",
+      "label": "Alt Sol 2. Molar (37)",
+      "toothType": "lower_molar",
+      "canals": [
+        "MB",
+        "ML",
+        "D"
+      ],
+      "patchRadius": 0.36,
+      "requiresIANB": true,
+      "isAnterior": false,
+      "position": [
+        2.371,
+        -0.4421,
+        -1.3511
+      ],
+      "normal": [
+        -0.1852,
+        0.7768,
+        0.6019
+      ],
+      "tangent": [
+        0.0162,
+        0.6149,
+        -0.7885
+      ],
+      "bitangent": [
+        -0.9826,
+        -0.1362,
+        -0.1265
+      ],
+      "theta": 1.5081
     }
   },
   "radiographs": {
-    "molar_46_sound": {
-      "path": "./assets/radiographs/molar_46_sound.webp",
-      "toothFamily": "molar_46",
+    "upper_central_sound": {
+      "path": "./assets/radiographs/upper_central_sound.webp",
+      "toothFamily": "upper_central",
       "caseType": "sound",
       "cariesDepthFraction": 0.0,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "molar_46_caries_enamel_shallow": {
-      "path": "./assets/radiographs/molar_46_caries_enamel_shallow.webp",
-      "toothFamily": "molar_46",
-      "caseType": "caries_enamel_shallow",
-      "cariesDepthFraction": 0.22,
+    "upper_central_occlusal_shallow": {
+      "path": "./assets/radiographs/upper_central_occlusal_shallow.webp",
+      "toothFamily": "upper_central",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "molar_46_caries_dentin_moderate": {
-      "path": "./assets/radiographs/molar_46_caries_dentin_moderate.webp",
-      "toothFamily": "molar_46",
-      "caseType": "caries_dentin_moderate",
-      "cariesDepthFraction": 0.52,
+    "upper_central_occlusal_moderate": {
+      "path": "./assets/radiographs/upper_central_occlusal_moderate.webp",
+      "toothFamily": "upper_central",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "molar_46_caries_deep_reversible": {
-      "path": "./assets/radiographs/molar_46_caries_deep_reversible.webp",
-      "toothFamily": "molar_46",
-      "caseType": "caries_deep_reversible",
+    "upper_central_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/upper_central_proximal_mesial_moderate.webp",
+      "toothFamily": "upper_central",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_central_proximal_distal_deep": {
+      "path": "./assets/radiographs/upper_central_proximal_distal_deep.webp",
+      "toothFamily": "upper_central",
+      "caseType": "proximal_distal_deep",
       "cariesDepthFraction": 0.8,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "molar_46_caries_pulpal_irreversible": {
-      "path": "./assets/radiographs/molar_46_caries_pulpal_irreversible.webp",
-      "toothFamily": "molar_46",
-      "caseType": "caries_pulpal_irreversible",
-      "cariesDepthFraction": 0.98,
+    "upper_central_proximal_irreversible": {
+      "path": "./assets/radiographs/upper_central_proximal_irreversible.webp",
+      "toothFamily": "upper_central",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
       "pulpExposure": true,
       "periapicalLesion": false
     },
-    "molar_46_necrotic_periapical_lesion": {
-      "path": "./assets/radiographs/molar_46_necrotic_periapical_lesion.webp",
-      "toothFamily": "molar_46",
-      "caseType": "necrotic_periapical_lesion",
+    "upper_central_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/upper_central_occlusal_necrotic_apical.webp",
+      "toothFamily": "upper_central",
+      "caseType": "occlusal_necrotic_apical",
       "cariesDepthFraction": 1.0,
       "pulpExposure": true,
       "periapicalLesion": true
     },
-    "premolar_14_sound": {
-      "path": "./assets/radiographs/premolar_14_sound.webp",
-      "toothFamily": "premolar_14",
+    "upper_central_cervical_black5": {
+      "path": "./assets/radiographs/upper_central_cervical_black5.webp",
+      "toothFamily": "upper_central",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_lateral_sound": {
+      "path": "./assets/radiographs/upper_lateral_sound.webp",
+      "toothFamily": "upper_lateral",
       "caseType": "sound",
       "cariesDepthFraction": 0.0,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "premolar_14_caries_enamel_shallow": {
-      "path": "./assets/radiographs/premolar_14_caries_enamel_shallow.webp",
-      "toothFamily": "premolar_14",
-      "caseType": "caries_enamel_shallow",
-      "cariesDepthFraction": 0.22,
+    "upper_lateral_occlusal_shallow": {
+      "path": "./assets/radiographs/upper_lateral_occlusal_shallow.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "premolar_14_caries_dentin_moderate": {
-      "path": "./assets/radiographs/premolar_14_caries_dentin_moderate.webp",
-      "toothFamily": "premolar_14",
-      "caseType": "caries_dentin_moderate",
-      "cariesDepthFraction": 0.52,
+    "upper_lateral_occlusal_moderate": {
+      "path": "./assets/radiographs/upper_lateral_occlusal_moderate.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "premolar_14_caries_deep_reversible": {
-      "path": "./assets/radiographs/premolar_14_caries_deep_reversible.webp",
-      "toothFamily": "premolar_14",
-      "caseType": "caries_deep_reversible",
+    "upper_lateral_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/upper_lateral_proximal_mesial_moderate.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_lateral_proximal_distal_deep": {
+      "path": "./assets/radiographs/upper_lateral_proximal_distal_deep.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "proximal_distal_deep",
       "cariesDepthFraction": 0.8,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "premolar_14_caries_pulpal_irreversible": {
-      "path": "./assets/radiographs/premolar_14_caries_pulpal_irreversible.webp",
-      "toothFamily": "premolar_14",
-      "caseType": "caries_pulpal_irreversible",
-      "cariesDepthFraction": 0.98,
+    "upper_lateral_proximal_irreversible": {
+      "path": "./assets/radiographs/upper_lateral_proximal_irreversible.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
       "pulpExposure": true,
       "periapicalLesion": false
     },
-    "premolar_14_necrotic_periapical_lesion": {
-      "path": "./assets/radiographs/premolar_14_necrotic_periapical_lesion.webp",
-      "toothFamily": "premolar_14",
-      "caseType": "necrotic_periapical_lesion",
+    "upper_lateral_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/upper_lateral_occlusal_necrotic_apical.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "occlusal_necrotic_apical",
       "cariesDepthFraction": 1.0,
       "pulpExposure": true,
       "periapicalLesion": true
     },
-    "incisor_11_sound": {
-      "path": "./assets/radiographs/incisor_11_sound.webp",
-      "toothFamily": "incisor_11",
+    "upper_lateral_cervical_black5": {
+      "path": "./assets/radiographs/upper_lateral_cervical_black5.webp",
+      "toothFamily": "upper_lateral",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_canine_sound": {
+      "path": "./assets/radiographs/upper_canine_sound.webp",
+      "toothFamily": "upper_canine",
       "caseType": "sound",
       "cariesDepthFraction": 0.0,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "incisor_11_caries_enamel_shallow": {
-      "path": "./assets/radiographs/incisor_11_caries_enamel_shallow.webp",
-      "toothFamily": "incisor_11",
-      "caseType": "caries_enamel_shallow",
-      "cariesDepthFraction": 0.22,
+    "upper_canine_occlusal_shallow": {
+      "path": "./assets/radiographs/upper_canine_occlusal_shallow.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "incisor_11_caries_dentin_moderate": {
-      "path": "./assets/radiographs/incisor_11_caries_dentin_moderate.webp",
-      "toothFamily": "incisor_11",
-      "caseType": "caries_dentin_moderate",
-      "cariesDepthFraction": 0.52,
+    "upper_canine_occlusal_moderate": {
+      "path": "./assets/radiographs/upper_canine_occlusal_moderate.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "incisor_11_caries_deep_reversible": {
-      "path": "./assets/radiographs/incisor_11_caries_deep_reversible.webp",
-      "toothFamily": "incisor_11",
-      "caseType": "caries_deep_reversible",
+    "upper_canine_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/upper_canine_proximal_mesial_moderate.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_canine_proximal_distal_deep": {
+      "path": "./assets/radiographs/upper_canine_proximal_distal_deep.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "proximal_distal_deep",
       "cariesDepthFraction": 0.8,
       "pulpExposure": false,
       "periapicalLesion": false
     },
-    "incisor_11_caries_pulpal_irreversible": {
-      "path": "./assets/radiographs/incisor_11_caries_pulpal_irreversible.webp",
-      "toothFamily": "incisor_11",
-      "caseType": "caries_pulpal_irreversible",
-      "cariesDepthFraction": 0.98,
+    "upper_canine_proximal_irreversible": {
+      "path": "./assets/radiographs/upper_canine_proximal_irreversible.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
       "pulpExposure": true,
       "periapicalLesion": false
     },
-    "incisor_11_necrotic_periapical_lesion": {
-      "path": "./assets/radiographs/incisor_11_necrotic_periapical_lesion.webp",
-      "toothFamily": "incisor_11",
-      "caseType": "necrotic_periapical_lesion",
+    "upper_canine_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/upper_canine_occlusal_necrotic_apical.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "occlusal_necrotic_apical",
       "cariesDepthFraction": 1.0,
       "pulpExposure": true,
       "periapicalLesion": true
+    },
+    "upper_canine_cervical_black5": {
+      "path": "./assets/radiographs/upper_canine_cervical_black5.webp",
+      "toothFamily": "upper_canine",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_sound": {
+      "path": "./assets/radiographs/canine_sound.webp",
+      "toothFamily": "canine",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_occlusal_shallow": {
+      "path": "./assets/radiographs/canine_occlusal_shallow.webp",
+      "toothFamily": "canine",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_occlusal_moderate": {
+      "path": "./assets/radiographs/canine_occlusal_moderate.webp",
+      "toothFamily": "canine",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/canine_proximal_mesial_moderate.webp",
+      "toothFamily": "canine",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_proximal_distal_deep": {
+      "path": "./assets/radiographs/canine_proximal_distal_deep.webp",
+      "toothFamily": "canine",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "canine_proximal_irreversible": {
+      "path": "./assets/radiographs/canine_proximal_irreversible.webp",
+      "toothFamily": "canine",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "canine_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/canine_occlusal_necrotic_apical.webp",
+      "toothFamily": "canine",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "canine_cervical_black5": {
+      "path": "./assets/radiographs/canine_cervical_black5.webp",
+      "toothFamily": "canine",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_sound": {
+      "path": "./assets/radiographs/upper_premolar_sound.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_occlusal_shallow": {
+      "path": "./assets/radiographs/upper_premolar_occlusal_shallow.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_occlusal_moderate": {
+      "path": "./assets/radiographs/upper_premolar_occlusal_moderate.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/upper_premolar_proximal_mesial_moderate.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_proximal_distal_deep": {
+      "path": "./assets/radiographs/upper_premolar_proximal_distal_deep.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_premolar_proximal_irreversible": {
+      "path": "./assets/radiographs/upper_premolar_proximal_irreversible.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "upper_premolar_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/upper_premolar_occlusal_necrotic_apical.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "upper_premolar_cervical_black5": {
+      "path": "./assets/radiographs/upper_premolar_cervical_black5.webp",
+      "toothFamily": "upper_premolar",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_sound": {
+      "path": "./assets/radiographs/lower_premolar_sound.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_occlusal_shallow": {
+      "path": "./assets/radiographs/lower_premolar_occlusal_shallow.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_occlusal_moderate": {
+      "path": "./assets/radiographs/lower_premolar_occlusal_moderate.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/lower_premolar_proximal_mesial_moderate.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_proximal_distal_deep": {
+      "path": "./assets/radiographs/lower_premolar_proximal_distal_deep.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_premolar_proximal_irreversible": {
+      "path": "./assets/radiographs/lower_premolar_proximal_irreversible.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "lower_premolar_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/lower_premolar_occlusal_necrotic_apical.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "lower_premolar_cervical_black5": {
+      "path": "./assets/radiographs/lower_premolar_cervical_black5.webp",
+      "toothFamily": "lower_premolar",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_sound": {
+      "path": "./assets/radiographs/upper_molar_sound.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_occlusal_shallow": {
+      "path": "./assets/radiographs/upper_molar_occlusal_shallow.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_occlusal_moderate": {
+      "path": "./assets/radiographs/upper_molar_occlusal_moderate.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/upper_molar_proximal_mesial_moderate.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_proximal_distal_deep": {
+      "path": "./assets/radiographs/upper_molar_proximal_distal_deep.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "upper_molar_proximal_irreversible": {
+      "path": "./assets/radiographs/upper_molar_proximal_irreversible.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "upper_molar_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/upper_molar_occlusal_necrotic_apical.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "upper_molar_cervical_black5": {
+      "path": "./assets/radiographs/upper_molar_cervical_black5.webp",
+      "toothFamily": "upper_molar",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_sound": {
+      "path": "./assets/radiographs/lower_molar_sound.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_occlusal_shallow": {
+      "path": "./assets/radiographs/lower_molar_occlusal_shallow.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_occlusal_moderate": {
+      "path": "./assets/radiographs/lower_molar_occlusal_moderate.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/lower_molar_proximal_mesial_moderate.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_proximal_distal_deep": {
+      "path": "./assets/radiographs/lower_molar_proximal_distal_deep.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_molar_proximal_irreversible": {
+      "path": "./assets/radiographs/lower_molar_proximal_irreversible.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "lower_molar_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/lower_molar_occlusal_necrotic_apical.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "lower_molar_cervical_black5": {
+      "path": "./assets/radiographs/lower_molar_cervical_black5.webp",
+      "toothFamily": "lower_molar",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_sound": {
+      "path": "./assets/radiographs/lower_incisor_sound.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_occlusal_shallow": {
+      "path": "./assets/radiographs/lower_incisor_occlusal_shallow.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "occlusal_shallow",
+      "cariesDepthFraction": 0.25,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_occlusal_moderate": {
+      "path": "./assets/radiographs/lower_incisor_occlusal_moderate.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "occlusal_moderate",
+      "cariesDepthFraction": 0.5,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_proximal_mesial_moderate": {
+      "path": "./assets/radiographs/lower_incisor_proximal_mesial_moderate.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "proximal_mesial_moderate",
+      "cariesDepthFraction": 0.56,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_proximal_distal_deep": {
+      "path": "./assets/radiographs/lower_incisor_proximal_distal_deep.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "proximal_distal_deep",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "lower_incisor_proximal_irreversible": {
+      "path": "./assets/radiographs/lower_incisor_proximal_irreversible.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "proximal_irreversible",
+      "cariesDepthFraction": 0.96,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "lower_incisor_occlusal_necrotic_apical": {
+      "path": "./assets/radiographs/lower_incisor_occlusal_necrotic_apical.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "occlusal_necrotic_apical",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "lower_incisor_cervical_black5": {
+      "path": "./assets/radiographs/lower_incisor_cervical_black5.webp",
+      "toothFamily": "lower_incisor",
+      "caseType": "cervical_black5",
+      "cariesDepthFraction": 0.48,
+      "pulpExposure": false,
+      "periapicalLesion": false
     }
   }
 }

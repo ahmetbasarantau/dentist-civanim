@@ -1,12 +1,16 @@
-export type ToothFamily = "molar_46" | "premolar_14" | "incisor_11";
+export type ToothFamily = string;
+
+export type CariesLocation = "none" | "occlusal" | "mesial" | "distal" | "cervical";
 
 export type ClinicalCaseType =
   | "sound"
-  | "caries_enamel_shallow"
-  | "caries_dentin_moderate"
-  | "caries_deep_reversible"
-  | "caries_pulpal_irreversible"
-  | "necrotic_periapical_lesion";
+  | "occlusal_shallow"
+  | "occlusal_moderate"
+  | "proximal_mesial_moderate"
+  | "proximal_distal_deep"
+  | "proximal_irreversible"
+  | "occlusal_necrotic_apical"
+  | "cervical_black5";
 
 export type StageId =
   | "exam"
@@ -44,6 +48,12 @@ export interface ToothLandmark {
   key: ToothFamily;
   fdi: number;
   jaw: "UpperJaw" | "LowerJaw";
+  label?: string;
+  toothType?: string;
+  canals?: string[];
+  patchRadius?: number;
+  requiresIANB?: boolean;
+  isAnterior?: boolean;
   position: [number, number, number];
   normal: [number, number, number];
   tangent: [number, number, number];
@@ -78,6 +88,8 @@ export interface DentalCase {
   fdi: number;
   toothLabel: string;
   caseType: ClinicalCaseType;
+  cariesLocation: CariesLocation;
+  isAnterior?: boolean;
   blackClass: "— (Sağlam)" | "Black I" | "Black II" | "Black III" | "Black V";
   chiefComplaint: string;
   systemicAlert: string | null;

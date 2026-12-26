@@ -1,7 +1,7 @@
 /**
- * Zero-asset procedural Web Audio API clinical audio engine for Dental Shift.
+ * Zero-asset procedural Web Audio API clinical audio engine for Dentist Civanım.
  * Produces pitch-shifting turbine whine, contra-angle torque, air-water spray,
- * percussion tap, cold spray, Rubber Dam clamp click, curing beeps, Apex Locator cadence,
+ * percussion tap, cold spray, curing beeps, Apex Locator cadence,
  * pulpal proximity heartbeat, and Hoca stamp thud.
  */
 export class ClinicAudio {

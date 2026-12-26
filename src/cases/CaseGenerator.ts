@@ -281,7 +281,7 @@ function buildCaseFrom(
     percussionResponse: tpl.perc,
     explorerFinding: tpl.explorer,
     canalNames: canals,
-    targetTimeSec: tpl.diagnosis === "sound_monitor" ? 45 : tpl.requiresEndo ? 120 : 95,
+    targetTimeSec: tpl.diagnosis === "sound_monitor" ? 55 : tpl.requiresEndo ? 150 : 120,
     missingLowerFirstMolars: extra?.missingLowerFirstMolars ?? false,
     specialNote: extra?.specialNote ?? null,
   };
@@ -418,20 +418,20 @@ export function evaluateCase(c: DentalCase, m: CaseMetrics): CaseEvaluation {
   const notes: string[] = [];
 
   if (!m.diagnosisCorrect) {
-    score -= 30;
+    score -= 22;
     notes.push("Tanı hatalı — soğuk testi süresi, perküsyon ve röntgeni birlikte oku.");
   }
 
   if (c.correctDiagnosis === "sound_monitor") {
-    if (m.unnecessaryDrillingPct > 4) {
-      score -= 45;
+    if (m.unnecessaryDrillingPct > 6) {
+      score -= 36;
       notes.push("Sağlam dişi gereksiz frezledin! Yansıyan ağrıda konservatif takip şart.");
     } else {
       notes.push("Harika klinik karar: sağlam dişe gereksiz müdahale yapılmadı.");
     }
   } else {
     if (!m.anesthesiaCorrect) {
-      score -= 18;
+      score -= 14;
       if (c.requiresPlainAnesthetic) {
         notes.push("Kontrolsüz hipertansiyonda adrenalinsiz solüsyon seçmeliydin.");
       } else if (c.requiresIANB) {
@@ -440,85 +440,85 @@ export function evaluateCase(c: DentalCase, m: CaseMetrics): CaseEvaluation {
         notes.push("Anestezi protokolü uygun değildi.");
       }
     }
-    if (m.cariesRemainingPct > 12) {
-      score -= Math.min(28, Math.round(m.cariesRemainingPct * 0.45));
+    if (m.cariesRemainingPct > 18) {
+      score -= Math.min(22, Math.round(m.cariesRemainingPct * 0.35));
       notes.push(`Kavite tabanında %${Math.round(m.cariesRemainingPct)} enfekte çürük kaldı (çürük boyası kullan).`);
     }
-    if (m.soundRemovedPct > 18) {
-      score -= Math.min(18, Math.round((m.soundRemovedPct - 18) * 0.55));
+    if (m.soundRemovedPct > 26) {
+      score -= Math.min(14, Math.round((m.soundRemovedPct - 26) * 0.40));
       notes.push("Sağlıklı dentini fazla kaldırdın — derinlerde çelik rond tercih et.");
     }
     if (!c.requiresEndo && m.pulpExposed) {
       if (m.mtaCapped) {
-        score -= 12;
+        score -= 8;
         notes.push("Nokta perforasyon oldu ama MTA direkt kuafaj ile dişi kurtardın.");
       } else {
-        score -= 32;
+        score -= 24;
         notes.push("Vital pulpayı perfore ettin ve MTA kuafaj uygulamadın!");
       }
     }
     if (c.requiresEndo) {
       if (m.canalsFound < m.canalsTotal) {
-        score -= 14;
+        score -= 12;
         notes.push(`${m.canalsTotal - m.canalsFound} kanal ağzı bulunamadı (${c.canalNames.join(", ")}).`);
       }
-      if (m.apexHitAccuracy < 0.72) {
-        score -= 10;
+      if (m.apexHitAccuracy < 0.60) {
+        score -= 8;
         notes.push("Apex Locator yeşil 0.0 mm çalışma boyuna tam oturmadı.");
       }
       if (!m.endoIrrigated) {
-        score -= 10;
+        score -= 8;
         notes.push("Kanalları NaOCl ile irrige etmeden kapattın.");
       }
       if (!m.endoObturated) {
-        score -= 18;
+        score -= 14;
         notes.push("Kanalları Gutta-Percha ile doldurmadan hastayı gönderdin!");
       }
-      if (m.compositeFilledPct < 60) {
-        score -= 14;
+      if (m.compositeFilledPct < 55) {
+        score -= 10;
         notes.push("Kanal sonrası giriş kavitesini kompozit ile kapatmadan dişi açık bıraktın!");
-      } else if (m.curedPct < 65) {
-        score -= 8;
+      } else if (m.curedPct < 60) {
+        score -= 6;
         notes.push("Kanal üstü dolgunun LED ışık polimerizasyonu eksik kaldı.");
       }
       if (!m.occlusionChecked) {
-        score -= 5;
+        score -= 4;
         notes.push("Artikülasyon kağıdıyla kapanış kontrolü yapılmadı.");
       }
     } else {
       if (m.unnecessaryEndo) {
-        score -= 22;
+        score -= 16;
         notes.push("Vital/reversible dişe gereksiz kanal tedavisi uyguladın!");
       }
-      if (m.compositeFilledPct < 65) {
-        score -= 14;
+      if (m.compositeFilledPct < 55) {
+        score -= 10;
         notes.push("Kompozit restorasyon eksik kaldı.");
       }
-      if (m.curedPct < 70) {
-        score -= 10;
+      if (m.curedPct < 60) {
+        score -= 8;
         notes.push("Mavi LED polimerizasyon süresi yetersiz.");
       }
       if (!m.occlusionChecked) {
-        score -= 8;
+        score -= 6;
         notes.push("Artikülasyon kağıdıyla yükseklik kontrolü yapılmadı.");
       } else if (!m.highSpotCleared) {
-        score -= 5;
+        score -= 4;
         notes.push("Artikülasyon kağıdındaki mavi yüksekliği aeratörle düzeltmeliydin.");
       }
     }
   }
 
-  score -= Math.min(12, m.painEvents * 3);
+  score -= Math.min(8, m.painEvents * 2);
   if (m.elapsedSec <= c.targetTimeSec) {
     score += 5;
   }
   score = Math.max(0, Math.min(100, Math.round(score)));
 
   let grade: LetterGrade = "F";
-  if (score >= 92) grade = "S";
-  else if (score >= 82) grade = "A";
-  else if (score >= 68) grade = "B";
-  else if (score >= 52) grade = "C";
+  if (score >= 90) grade = "S";
+  else if (score >= 78) grade = "A";
+  else if (score >= 64) grade = "B";
+  else if (score >= 48) grade = "C";
 
   if (notes.length === 0) {
     notes.push("Tertemiz klinik protokol! Kombo serin devam ediyor.");

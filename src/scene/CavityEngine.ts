@@ -539,14 +539,14 @@ export class CavityEngine {
     const N = this.gridN;
     const rad =
       tool === "fissure_bur"
-        ? 0.085
+        ? 0.088
         : tool === "round_bur"
-          ? 0.105
+          ? 0.112
           : tool === "composite" || tool === "etch_bond"
-            ? 0.15
+            ? 0.17
             : tool === "curing_light"
-              ? 0.28
-              : 0.12;
+              ? 0.32
+              : 0.13;
 
     const isDrill = tool === "fissure_bur" || tool === "round_bur";
     let touched = false;
@@ -610,19 +610,19 @@ export class CavityEngine {
               // Fissure bur cuts hard enamel fast & aggressively; round bur gently clears soft caries
               const rate = hadCaries
                 ? isFissure
-                  ? 0.68
-                  : 0.48
+                  ? 0.72
+                  : 0.56
                 : isFissure
-                  ? 0.36
-                  : 0.10;
+                  ? 0.32
+                  : 0.06;
               const dStep = rate * w * stepDt;
               const prevD = this.depth[idx];
               this.depth[idx] = Math.min(1.0, prevD + dStep);
               this.compFill[idx] = Math.max(0, this.compFill[idx] - dStep * 2.0);
               if (hadCaries) {
                 res.inCaries = true;
-                this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.4);
-                this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.45);
+                this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.85);
+                this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.75);
               } else {
                 res.inSound = true;
                 if (this.activeCase.cariesDepthFraction < 0.05) {
@@ -631,8 +631,9 @@ export class CavityEngine {
                   this.soundRemovedAccum += dStep;
                 }
               }
-              // Pulp exposure threshold
-              if (this.depth[idx] > 0.87 && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
+              // More forgiving pulp exposure threshold (steel round bur gives extra safety margin)
+              const expoLim = isFissure ? 0.91 : 0.96;
+              if (this.depth[idx] > expoLim && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
                 this.pulpExposed = true;
                 res.pulpJustExposed = true;
               }
@@ -647,18 +648,18 @@ export class CavityEngine {
               this.texDirty = true;
             }
           } else if (tool === "etch_bond") {
-            this.etchAmt[idx] = Math.min(1.0, this.etchAmt[idx] + w * stepDt * 2.2);
-            this.bondAmt[idx] = Math.min(1.0, this.bondAmt[idx] + w * stepDt * 1.8);
+            this.etchAmt[idx] = Math.min(1.0, this.etchAmt[idx] + w * stepDt * 2.6);
+            this.bondAmt[idx] = Math.min(1.0, this.bondAmt[idx] + w * stepDt * 2.2);
             this.texDirty = true;
           } else if (tool === "composite") {
             if (this.depth[idx] > 0.04) {
-              this.compFill[idx] = Math.min(1.0, this.compFill[idx] + w * stepDt * 1.55);
+              this.compFill[idx] = Math.min(1.0, this.compFill[idx] + w * stepDt * 1.95);
               this.geomDirty = true;
               this.texDirty = true;
             }
           } else if (tool === "curing_light") {
             if (this.compFill[idx] > 0.05) {
-              this.cureAmt[idx] = Math.min(1.0, this.cureAmt[idx] + w * stepDt * 1.15);
+              this.cureAmt[idx] = Math.min(1.0, this.cureAmt[idx] + w * stepDt * 1.45);
               this.texDirty = true;
             }
           } else if (tool === "articulating_paper") {
@@ -675,7 +676,7 @@ export class CavityEngine {
             this.bestApexAcc = Math.max(this.bestApexAcc, Math.max(0, 1.0 - distFromIdeal * 2.8));
             // Check canal discovery (works on any tooth so player chooses freely)
             for (const o of this.canalOrifices) {
-              if (!o.found && Math.hypot(su - o.u, sv - o.v) < 0.16) {
+              if (!o.found && Math.hypot(su - o.u, sv - o.v) < 0.20) {
                 o.found = true;
                 (o.marker.material as THREE.MeshStandardMaterial).emissive.setHex(0x28d6a8);
                 (o.marker.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;

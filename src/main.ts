@@ -60,6 +60,11 @@ app.innerHTML = `
     <div id="left-rail" class="panel left-rail"></div>
 
     <div class="center-top">
+      <div id="guide-banner" class="guide-banner hidden">
+        <span id="guide-step" class="guide-step"></span>
+        <span id="guide-text" class="guide-text"></span>
+        <button type="button" id="btn-close-guide" class="guide-close" aria-label="Rehberi gizle">×</button>
+      </div>
       <div id="toast" class="toast">Hastayı incele ve periapikal röntgene dokunarak büyüt.</div>
       <div id="meters" class="meters"></div>
     </div>
@@ -188,6 +193,7 @@ function switchStage(next: StageId): void {
   renderRightRail(true);
   updateMeters();
   updateChecklist();
+  updateFirstPatientGuide();
 }
 
 function updateTopBar(): void {
@@ -281,8 +287,11 @@ function renderRightRail(force = false): void {
   const rr = $("right-rail");
 
   if (stage === "exam") {
+    const examCount = (examDone.cold ? 1 : 0) + (examDone.perc ? 1 : 0) + (examDone.explorer ? 1 : 0);
+    const guideExam = caseIdx === 0 && !guideDismissed && examCount < 2;
+    const guideDx = caseIdx === 0 && !guideDismissed && examCount >= 2;
     rr.innerHTML = `
-      <div class="dock-title">Muayene Testleri</div>
+      <div class="dock-title ${guideExam ? "guide-highlight" : ""}">Muayene Testleri</div>
       <div class="choice-group">
         <button type="button" class="tool-btn ${examDone.cold ? "done" : ""}" data-exam="cold">
           <span class="t-name">❄ Soğuk Testi</span>
@@ -297,7 +306,7 @@ function renderRightRail(force = false): void {
           <span class="t-sub">${examDone.explorer ? "✓ Yapıldı — solda incele" : "Fissür & yumuşaklık"}</span>
         </button>
       </div>
-      <div class="dock-title" style="margin-top:4px">Tanı Seçimi</div>
+      <div class="dock-title ${guideDx ? "guide-highlight" : ""}" style="margin-top:4px">Tanı Seçimi</div>
       <div class="choice-group">
         <button type="button" class="dx-btn ${chosenDiagnosis === "sound_monitor" ? "active" : ""}" data-dx="sound_monitor">
           <strong>Sağlam · Takip</strong><span>Çürük yok, müdahale etme</span>
@@ -330,6 +339,7 @@ function renderRightRail(force = false): void {
         }
         renderLeftRail();
         renderRightRail(true);
+        updateFirstPatientGuide();
       });
     });
     rr.querySelectorAll<HTMLButtonElement>("[data-dx]").forEach((btn) => {
@@ -361,7 +371,7 @@ function renderRightRail(force = false): void {
           <span class="t-name">İnfiltrasyon</span><span class="t-sub">Üst çene / lokal</span>
         </button>
         <button type="button" class="tool-btn ${chosenTech === "ianb" ? "active" : ""}" data-tech="ianb">
-          <span class="t-name">Mandibular Blok (IANB)</span><span class="t-sub">Alt molar (46)</span>
+          <span class="t-name">Mandibular Blok (IANB)</span><span class="t-sub">Alt posterior dişler</span>
         </button>
       </div>
       <div class="dock-title" style="margin-top:4px">Solüsyon</div>
@@ -528,9 +538,11 @@ function renderRightRail(force = false): void {
 function updateMeters(): void {
   if (!activeCase || stage !== "treatment") {
     $("meters").innerHTML = "";
+    updateFirstPatientGuide();
     return;
   }
   const st = mouth.cavity.getStats();
+  updateFirstPatientGuide();
   const cleanPct = Math.round(Math.max(0, 100 - st.cariesRemainingPct));
   const dangerCol = st.pulpExposed ? "#ff5b6e" : st.maxDepthPct > 68 ? "#ffb648" : "#38e09c";
   const highAlert = st.occlusionChecked && !st.highSpotCleared
@@ -596,6 +608,7 @@ function loadCase(idx: number): void {
   renderLeftRail();
   renderRightRail(true);
   updateMeters();
+  updateFirstPatientGuide();
   showToast(`Yeni hasta: ${activeCase.patientName} — Röntgeni büyüt ve muayene testlerini uygula.`);
 }
 
@@ -734,6 +747,60 @@ function finishCase(): void {
 }
 
 let loadedLandmarks: MouthLandmarksFile | null = null;
+let guideDismissed = false;
+
+function updateFirstPatientGuide(): void {
+  const banner = document.getElementById("guide-banner");
+  if (!banner) return;
+  if (!activeCase || caseIdx !== 0 || guideDismissed) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const st = mouth.cavity.getStats();
+  const examCount = (examDone.cold ? 1 : 0) + (examDone.perc ? 1 : 0) + (examDone.explorer ? 1 : 0);
+  let stepLabel = "";
+  let msg = "";
+
+  if (stage === "exam") {
+    if (examCount < 2) {
+      stepLabel = "Adım 1/5 · Muayene";
+      msg = "Soldaki röntgene tıklayıp büyüt, sağdan Soğuk Testi, Perküsyon ve Dental Sond uygula.";
+    } else {
+      stepLabel = "Adım 2/5 · Tanı Seç";
+      msg = "Soldaki bulgulara ve röntgene göre sağdan klinik tanını seç.";
+    }
+  } else if (stage === "anesthesia") {
+    stepLabel = "Adım 3/5 · Anestezi";
+    msg = "Çeneye göre tekniği ve varsa sistemik uyarıya göre solüsyonu seçip 'Tedaviye Başla'ya bas.";
+  } else {
+    if (activeCase.cariesDepthFraction > 0.05 && st.cariesRemainingPct > 18) {
+      stepLabel = "Adım 4/5 · Temizlik";
+      msg = "'Oklüzal' veya 'Loupe' açısına geç, Aeratör/Angldruva ile çürüğü temizle (Çürük Boyası yardımcı olur).";
+    } else if (st.endoUsed && (!st.endoIrrigated || !st.endoObturated)) {
+      stepLabel = "Adım 5/5 · Kanal Kapatma";
+      msg = "K-File sonrası NaOCl İrrigasyon → Gutta-Percha → Asit & Bond → Kompozit → Mavi LED uygula.";
+    } else if (st.compositeFilledPct < 55) {
+      stepLabel = "Adım 5/5 · Restorasyon";
+      msg = "Asit & Bond → Kompozit A2 → Mavi LED sırasıyla kaviteyi kapat.";
+    } else if (st.curedPct < 60) {
+      stepLabel = "Adım 5/5 · Işıkla Sertleştir";
+      msg = "Mavi LED ile dolguyu polimerize et.";
+    } else if (!st.occlusionChecked) {
+      stepLabel = "Son Kontrol";
+      msg = "Artikülasyon Kağıdı ile kapanış yüksekliğini kontrol et.";
+    } else if (!st.highSpotCleared) {
+      stepLabel = "Son Rötuş";
+      msg = "Mavi yüksekliği Aeratör ile hafifçe alıp '✓ Tedaviyi Bitir'e bas.";
+    } else {
+      stepLabel = "✓ Hazır!";
+      msg = "Sağ alttan '✓ Tedaviyi Bitir' butonuna basıp hoca değerlendirmesini gör.";
+    }
+  }
+
+  $("guide-step").textContent = stepLabel;
+  $("guide-text").textContent = msg;
+  banner.classList.remove("hidden");
+}
 
 function startShift(daily: boolean): void {
   audio.unlock();
@@ -746,6 +813,7 @@ function startShift(daily: boolean): void {
   combo = 0;
   maxCombo = 0;
   totalScore = 0;
+  guideDismissed = false;
   $("report-modal").classList.add("hidden");
   $("start-overlay").style.display = "none";
   $("hud").classList.remove("hidden");
@@ -758,6 +826,11 @@ $("btn-start-daily").addEventListener("click", () => startShift(true));
 $("btn-skip-top").addEventListener("click", skipCase);
 $("btn-restart-shift").addEventListener("click", () => startShift(false));
 $("btn-close-xray").addEventListener("click", () => $("xray-modal").classList.add("hidden"));
+$("btn-close-guide").addEventListener("click", () => {
+  guideDismissed = true;
+  updateFirstPatientGuide();
+  renderRightRail(true);
+});
 $("btn-mute").addEventListener("click", () => {
   const m = !audio.isMuted();
   audio.setMuted(m);

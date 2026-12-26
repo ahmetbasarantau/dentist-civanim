@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-shift.local/assets/manifest.schema.json",
+  "title": "Dental Shift Static Asset Bundle Manifest",
+  "description": "Strict contract between the Colab Pro Asset Factory (Faz 1) and the Three.js Web Engine (Faz 2).",
+  "type": "object",
+  "required": [
+    "version",
+    "generatedAt",
+    "gpuUsed",
+    "attributions",
+    "teeth",
+    "instruments",
+    "materials",
+    "environment",
+    "radiographs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "gpuUsed": {
+      "type": "string"
+    },
+    "attributions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "source", "license", "usage"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "source": { "type": "string" },
+          "license": { "type": "string" },
+          "usage": { "type": "string" }
+        }
+      }
+    },
+    "teeth": {
+      "type": "object",
+      "required": ["molar_46", "premolar_14", "incisor_11"],
+      "additionalProperties": false,
+      "properties": {
+        "molar_46": { "$ref": "#/$defs/toothAsset" },
+        "premolar_14": { "$ref": "#/$defs/toothAsset" },
+        "incisor_11": { "$ref": "#/$defs/toothAsset" }
+      }
+    },
+    "instruments": {
+      "type": "object",
+      "required": ["glb", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "glb": { "type": "string" },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "handpiece_airturbine_fissure",
+              "handpiece_contraangle_round",
+              "dental_explorer_sond",
+              "mouth_mirror",
+              "curing_light_led",
+              "endo_kfile_25",
+              "caries_dye_brush",
+              "articulating_paper_forceps"
+            ]
+          },
+          "minItems": 8,
+          "uniqueItems": true
+        }
+      }
+    },
+    "materials": {
+      "type": "object",
+      "required": [
+        "enamel",
+        "dentin_sound",
+        "caries_affected",
+        "caries_infected",
+        "pulp_vital",
+        "gingiva",
+        "composite_a2",
+        "rubber_dam"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enamel": { "$ref": "#/$defs/materialSet" },
+        "dentin_sound": { "$ref": "#/$defs/materialSet" },
+        "caries_affected": { "$ref": "#/$defs/materialSet" },
+        "caries_infected": { "$ref": "#/$defs/materialSet" },
+        "pulp_vital": { "$ref": "#/$defs/materialSet" },
+        "gingiva": { "$ref": "#/$defs/materialSet" },
+        "composite_a2": { "$ref": "#/$defs/materialSet" },
+        "rubber_dam": { "$ref": "#/$defs/materialSet" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["hdri", "preview"],
+      "additionalProperties": false,
+      "properties": {
+        "hdri": { "type": "string" },
+        "preview": { "type": "string" }
+      }
+    },
+    "radiographs": {
+      "type": "object",
+      "minProperties": 18,
+      "additionalProperties": { "$ref": "#/$defs/radiographEntry" }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "cameraPreset": {
+      "type": "object",
+      "required": ["position", "target", "fov"],
+      "additionalProperties": false,
+      "properties": {
+        "position": { "$ref": "#/$defs/vec3" },
+        "target": { "$ref": "#/$defs/vec3" },
+        "fov": { "type": "number", "minimum": 15, "maximum": 75 }
+      }
+    },
+    "toothAsset": {
+      "type": "object",
+      "required": [
+        "glb",
+        "sourceRepo",
+        "coordinateConvention",
+        "fdiCodes",
+        "dimensionsMm",
+        "excavationUvBounds",
+        "pulpHorns",
+        "canalOrifices",
+        "cameraPresets",
+        "bakedMaps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "glb": { "type": "string" },
+        "sourceRepo": { "type": "string" },
+        "coordinateConvention": { "type": "string" },
+        "fdiCodes": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 1
+        },
+        "dimensionsMm": {
+          "type": "object",
+          "required": ["mesiodistal", "buccolingual", "totalHeight", "crownHeight"],
+          "additionalProperties": false,
+          "properties": {
+            "mesiodistal": { "type": "number" },
+            "buccolingual": { "type": "number" },
+            "totalHeight": { "type": "number" },
+            "crownHeight": { "type": "number" }
+          }
+        },
+        "excavationUvBounds": {
+          "type": "object",
+          "required": ["uMin", "uMax", "vMin", "vMax"],
+          "additionalProperties": false,
+          "properties": {
+            "uMin": { "type": "number" },
+            "uMax": { "type": "number" },
+            "vMin": { "type": "number" },
+            "vMax": { "type": "number" }
+          }
+        },
+        "pulpHorns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/vec3" },
+          "minItems": 1
+        },
+        "canalOrifices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "pos"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "pos": { "$ref": "#/$defs/vec3" }
+            }
+          }
+        },
+        "cameraPresets": {
+          "type": "object",
+          "required": ["occlusal", "buccal", "proximal", "loupe"],
+          "additionalProperties": false,
+          "properties": {
+            "occlusal": { "$ref": "#/$defs/cameraPreset" },
+            "buccal": { "$ref": "#/$defs/cameraPreset" },
+            "proximal": { "$ref": "#/$defs/cameraPreset" },
+            "loupe": { "$ref": "#/$defs/cameraPreset" }
+          }
+        },
+        "bakedMaps": {
+          "type": "object",
+          "required": ["normal", "ao", "curvature", "thickness"],
+          "additionalProperties": false,
+          "properties": {
+            "normal": { "type": "string" },
+            "ao": { "type": "string" },
+            "curvature": { "type": "string" },
+            "thickness": { "type": "string" }
+          }
+        }
+      }
+    },
+    "materialSet": {
+      "type": "object",
+      "required": [
+        "albedo",
+        "normal",
+        "roughness",
+        "ao",
+        "height",
+        "clearcoat",
+        "clearcoatRoughness",
+        "roughnessScale"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "albedo": { "type": "string" },
+        "normal": { "type": "string" },
+        "roughness": { "type": "string" },
+        "ao": { "type": "string" },
+        "height": { "type": "string" },
+        "clearcoat": { "type": "number", "minimum": 0, "maximum": 1 },
+        "clearcoatRoughness": { "type": "number", "minimum": 0, "maximum": 1 },
+        "roughnessScale": { "type": "number", "minimum": 0, "maximum": 2 }
+      }
+    },
+    "radiographEntry": {
+      "type": "object",
+      "required": [
+        "path",
+        "toothFamily",
+        "caseType",
+        "cariesDepthFraction",
+        "pulpExposure",
+        "periapicalLesion"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "toothFamily": { "enum": ["molar_46", "premolar_14", "incisor_11"] },
+        "caseType": {
+          "enum": [
+            "sound",
+            "caries_enamel_shallow",
+            "caries_dentin_moderate",
+            "caries_deep_reversible",
+            "caries_pulpal_irreversible",
+            "necrotic_periapical_lesion"
+          ]
+        },
+        "cariesDepthFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pulpExposure": { "type": "boolean" },
+        "periapicalLesion": { "type": "boolean" }
+      }
+    }
+  }
+}

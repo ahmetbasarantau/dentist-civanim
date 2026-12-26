@@ -1,0 +1,743 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { CameraPresetId, DentalCase, MouthLandmarksFile, ToothLandmark, ToolId } from "../types";
+import { addClinicLights, buildClinicEnvironment } from "./ClinicEnvironment";
+import { CavityEngine, CavityTickResult } from "./CavityEngine";
+
+interface Particle {
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
+/**
+ * Photorealistic Three.js intraoral dental unit scene:
+ *  - Real clinical optical scan (`patient_mouth.glb`, 0.36 MB Draco)
+ *  - Custom PBR shader blending COLOR_0 scalloped enamel/gingiva + fissure AO + cervical warmth
+ *  - Natural flat resting tongue tucked inside LowerJaw (no raised/curled tongue!)
+ *  - Toggleable 3D Rubber Dam + metallic Ivory wing clamp around active FDI tooth
+ *  - Cursor-tracked 3D dental instrument + water spray / debris particle system
+ *  - Spring-damped camera presets + touch orbit/pinch-zoom + live pain wince tremor
+ */
+export class MouthScene {
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly scene: THREE.Scene;
+  public readonly camera: THREE.PerspectiveCamera;
+  public readonly controls: OrbitControls;
+  public readonly cavity = new CavityEngine();
+
+  private container: HTMLElement;
+  private landmarksData: MouthLandmarksFile | null = null;
+  private mouthRoot = new THREE.Group();
+  private upperJaw: THREE.Mesh | null = null;
+  private lowerJaw: THREE.Mesh | null = null;
+  private lowerJawPivot = new THREE.Group();
+  private lowerBaseRotX = 0;
+  private rubberDamGroup = new THREE.Group();
+  private toolGroup = new THREE.Group();
+  private toolMeshes = new Map<string, THREE.Group>();
+  private cureLight!: THREE.PointLight;
+  private lampLight!: THREE.SpotLight;
+
+  // Water mist & debris particles
+  private particlePoints: THREE.Points;
+  private particleMeta: Particle[] = [];
+  private particlePositions: Float32Array;
+  private particleColors: Float32Array;
+
+  // Camera tween state (framed neatly to the right of the Start card!)
+  private camGoalPos = new THREE.Vector3(1.6, 0.35, 10.2);
+  private camGoalTarget = new THREE.Vector3(-1.1, 0.05, 0.15);
+  private isTweeningCam = false;
+  private winceAmt = 0;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private activeCase: DentalCase | null = null;
+  private activeLandmark: ToothLandmark | null = null;
+  private activeJawMesh: THREE.Mesh | null = null;
+  private raycaster = new THREE.Raycaster();
+  private ndc = new THREE.Vector2();
+  private rafId = 0;
+  private clock = new THREE.Clock();
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0b131c);
+    this.scene.fog = new THREE.FogExp2(0x0b131c, 0.032);
+
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 80);
+    this.camera.position.set(1.6, 0.35, 10.2);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    this.renderer.domElement.style.display = "block";
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(this.renderer.domElement);
+
+    const env = buildClinicEnvironment(this.renderer);
+    this.scene.environment = env;
+    const lights = addClinicLights(this.scene);
+    this.lampLight = lights.lampLight;
+    this.cureLight = lights.cureLight;
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 2.0;
+    this.controls.maxDistance = 14.0;
+    this.controls.maxPolarAngle = Math.PI * 0.88;
+    this.controls.minPolarAngle = Math.PI * 0.12;
+    this.controls.addEventListener("start", () => {
+      this.isTweeningCam = false;
+    });
+
+    this.scene.add(this.mouthRoot);
+    this.buildOralBackdrop();
+    this.buildToolModels();
+    this.scene.add(this.toolGroup);
+
+    // Particle pool (water mist & dentin/enamel dust)
+    const maxP = 90;
+    this.particlePositions = new Float32Array(maxP * 3);
+    this.particleColors = new Float32Array(maxP * 3);
+    for (let i = 0; i < maxP; i++) {
+      this.particlePositions[i * 3 + 1] = -999;
+      this.particleMeta.push({ vel: new THREE.Vector3(), life: 0, maxLife: 1 });
+    }
+    const pGeom = new THREE.BufferGeometry();
+    pGeom.setAttribute("position", new THREE.BufferAttribute(this.particlePositions, 3));
+    pGeom.setAttribute("color", new THREE.BufferAttribute(this.particleColors, 3));
+    const pMat = new THREE.PointsMaterial({
+      size: 0.09,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    this.particlePoints = new THREE.Points(pGeom, pMat);
+    this.scene.add(this.particlePoints);
+
+    this.rubberDamGroup.visible = false;
+    this.scene.add(this.rubberDamGroup);
+
+    this.controls.target.set(-1.1, 0.05, 0.15);
+    this.controls.update();
+
+    window.addEventListener("resize", this.handleResize);
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
+    this.startLoop();
+  }
+
+  public async loadAssets(): Promise<MouthLandmarksFile> {
+    const metaResp = await fetch("./assets/mouth_landmarks.json");
+    const meta = (await metaResp.json()) as MouthLandmarksFile;
+    this.landmarksData = meta;
+
+    const texLoader = new THREE.TextureLoader();
+    const loadTex = (url: string, isSRGB: boolean) => {
+      const t = texLoader.load(url);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const enamelNorm = loadTex("./assets/textures/enamel/normal.webp", false);
+    const gingivaNorm = loadTex("./assets/textures/gingiva/normal.webp", false);
+    const damAlb = loadTex("./assets/textures/rubber_dam/albedo.webp", true);
+    const damNorm = loadTex("./assets/textures/rubber_dam/normal.webp", false);
+
+    // Custom clinical PBR shader reading baked COLOR_0:
+    //   R = smooth scalloped enamel/gingiva mask
+    //   G = real optical fissure & sulcus AO
+    //   B = cervical-to-incisal warmth gradient
+    const scanMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      roughness: 0.14,
+      metalness: 0.0,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.045,
+      reflectivity: 0.9,
+      normalMap: enamelNorm,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      vertexColors: false,
+      side: THREE.DoubleSide,
+    });
+    scanMat.userData.uGingivaNorm = { value: gingivaNorm };
+    scanMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGingivaNorm = scanMat.userData.uGingivaNorm;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           attribute vec4 color;
+           varying vec4 vScanMask;`
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+           vScanMask = color;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           varying vec4 vScanMask;
+           uniform sampler2D uGingivaNorm;`
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+           float enamelMask = clamp(vScanMask.r, 0.0, 1.0);
+           float fissureAO = clamp(vScanMask.g, 0.25, 1.0);
+           float cervInc = clamp(vScanMask.b, 0.0, 1.0);
+
+           // Smooth porcelain-ivory enamel (warm A3 cervical -> bright A1 incisal/cusp)
+           vec3 enamelCerv = vec3(0.84, 0.77, 0.62);
+           vec3 enamelTip = vec3(0.95, 0.93, 0.88);
+           vec3 enamelCol = mix(enamelCerv, enamelTip, smoothstep(0.05, 0.85, cervInc));
+
+           // Subtle warm ochre tint strictly deep inside real optical fissures/embrasures
+           float grooveDark = (1.0 - fissureAO);
+           vec3 fissureTint = vec3(0.50, 0.36, 0.22);
+           enamelCol = mix(enamelCol, fissureTint, clamp(grooveDark * 0.58, 0.0, 0.48));
+
+           // Soft healthy coral-pink wet gingiva (ZERO loud red crack veins!)
+           vec3 gingivaBase = vec3(0.79, 0.43, 0.45);
+           vec3 gingivaMargin = vec3(0.86, 0.52, 0.53);
+           float gMix = clamp(enamelMask * 1.4, 0.0, 1.0);
+           vec3 gingivaCol = mix(gingivaBase, gingivaMargin, gMix) * (0.82 + 0.18 * fissureAO);
+
+           diffuseColor.rgb = mix(gingivaCol, enamelCol, smoothstep(0.28, 0.62, enamelMask));`
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+           float eMaskR = clamp(vScanMask.r, 0.0, 1.0);
+           roughnessFactor = mix(0.25, 0.10, smoothstep(0.25, 0.65, eMaskR));`
+        );
+    };
+
+    const draco = new DRACOLoader();
+    draco.setDecoderPath("./draco/");
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+
+    const gltf = await loader.loadAsync(meta.model);
+    gltf.scene.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.material = scanMat;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const n = mesh.name || obj.parent?.name || "";
+        if (n.includes("UpperJaw")) {
+          this.upperJaw = mesh;
+        } else if (n.includes("LowerJaw")) {
+          this.lowerJaw = mesh;
+        }
+      }
+    });
+    console.info("[DentalShift] Loaded mouth meshes:", {
+      upper: this.upperJaw?.name ?? null,
+      lower: this.lowerJaw?.name ?? null,
+    });
+
+    if (this.upperJaw) {
+      this.mouthRoot.add(this.upperJaw);
+    }
+    if (this.lowerJaw) {
+      // Mount LowerJaw cleanly at TMJ pivot
+      this.lowerJawPivot.position.set(meta.tmjPivot[0], meta.tmjPivot[1], meta.tmjPivot[2]);
+      this.lowerJaw.position.set(0, 0, 0);
+      this.lowerBaseRotX = meta.recommendedOpenAngleRad || 0;
+      this.lowerJawPivot.rotation.x = this.lowerBaseRotX;
+      this.lowerJawPivot.add(this.lowerJaw);
+      this.buildRestingTongue(meta.tmjPivot);
+      this.mouthRoot.add(this.lowerJawPivot);
+    }
+
+    // Store shared rubber dam textures for per-case placement
+    this.rubberDamGroup.userData.damAlb = damAlb;
+    this.rubberDamGroup.userData.damNorm = damNorm;
+
+    this.mouthRoot.updateMatrixWorld(true);
+    return meta;
+  }
+
+  /**
+   * Builds a clean, NATURAL, FLAT RESTING tongue tucked comfortably inside LowerJaw.
+   * Explicitly avoids any raised, curled, or sticking-out tongue silhouette!
+   */
+  private buildRestingTongue(tmjPivot: [number, number, number]): void {
+    const geom = new THREE.SphereGeometry(1.0, 36, 22);
+    const pos = geom.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      // Wide posterior, gently tapered anterior tip, VERY flat resting profile
+      const zNorm = z; // -1 back, +1 tip
+      const width = 1.85 * (1.0 - 0.30 * Math.max(0, zNorm));
+      x *= width;
+      z *= 2.35;
+      // Flatten top smoothly with delicate dorsal median sulcus
+      if (y > 0) {
+        y *= 0.34;
+        const sulcus = 0.045 * Math.exp(-(x * x) / 0.14);
+        y -= sulcus;
+      } else {
+        y *= 0.28;
+      }
+      // Subtle downward slope toward anterior tip (patient resting tongue!)
+      y -= 0.18 * Math.max(0, zNorm);
+      pos.setXYZ(i, x, y, z);
+    }
+    geom.computeVertexNormals();
+
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0xc96b72,
+      roughness: 0.34,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.14,
+      metalness: 0.0,
+    });
+    const tongue = new THREE.Mesh(geom, mat);
+    tongue.name = "resting_tongue";
+    // Seat cleanly inside lower arch floor (flat resting patient posture, NEVER raised!)
+    tongue.position.set(0 - tmjPivot[0], -2.05 - tmjPivot[1], -0.45 - tmjPivot[2]);
+    tongue.receiveShadow = true;
+    this.lowerJawPivot.add(tongue);
+  }
+
+  /** Warm soft-lit oral cavity interior + soft palate vault closing the raw upper palatal cut. */
+  private buildOralBackdrop(): void {
+    const throat = new THREE.Mesh(
+      new THREE.SphereGeometry(4.4, 24, 18),
+      new THREE.MeshStandardMaterial({ color: 0x4b1920, roughness: 0.9, metalness: 0.0, side: THREE.BackSide })
+    );
+    throat.position.set(0, 0.05, -1.65);
+    throat.scale.set(1.18, 0.92, 0.88);
+    this.mouthRoot.add(throat);
+
+    // Subtle matte recessed soft palate vault (no glossy balloon highlight!)
+    const palate = new THREE.Mesh(
+      new THREE.SphereGeometry(2.15, 24, 16),
+      new THREE.MeshStandardMaterial({ color: 0x6c3037, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide })
+    );
+    palate.position.set(-0.18, 1.92, -1.78);
+    palate.scale.set(1.22, 0.56, 1.08);
+    this.mouthRoot.add(palate);
+
+    const oralFill = new THREE.PointLight(0xffbfb8, 3.6, 9.5, 1.4);
+    oralFill.position.set(0, 0.15, 0.8);
+    this.mouthRoot.add(oralFill);
+  }
+
+  /** Lightweight PBR 3D clinical instruments pivoted strictly at their functional working tip (0,0,0). */
+  private buildToolModels(): void {
+    const steel = new THREE.MeshStandardMaterial({ color: 0xdce2e8, metalness: 0.92, roughness: 0.16 });
+    const diamond = new THREE.MeshStandardMaterial({ color: 0x8e98a4, metalness: 0.72, roughness: 0.55 });
+    const blueBody = new THREE.MeshStandardMaterial({ color: 0x1a74d4, metalness: 0.25, roughness: 0.3 });
+    const redRing = new THREE.MeshStandardMaterial({ color: 0xe03238, metalness: 0.2, roughness: 0.28 });
+    const darkBody = new THREE.MeshStandardMaterial({ color: 0x18212b, metalness: 0.3, roughness: 0.32 });
+    const ledTip = new THREE.MeshBasicMaterial({ color: 0x3b8bff });
+    const dyeMat = new THREE.MeshStandardMaterial({ color: 0xe62092, roughness: 0.55 });
+
+    const makeHandpiece = (isHighSpeed: boolean) => {
+      const g = new THREE.Group();
+      const bur = new THREE.Mesh(
+        isHighSpeed
+          ? new THREE.CylinderGeometry(0.022, 0.032, 0.42, 16)
+          : new THREE.SphereGeometry(0.048, 14, 12),
+        isHighSpeed ? diamond : steel
+      );
+      bur.position.y = isHighSpeed ? 0.21 : 0.048;
+      bur.name = "spinning_bur";
+      g.add(bur);
+      if (!isHighSpeed) {
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 12), steel);
+        shaft.position.y = 0.22;
+        g.add(shaft);
+      }
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.26, 20), isHighSpeed ? steel : blueBody);
+      head.position.y = 0.46;
+      g.add(head);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, 1.4, 16), isHighSpeed ? steel : blueBody);
+      neck.rotation.x = Math.PI * 0.42;
+      neck.position.set(0, 0.68, 0.62);
+      g.add(neck);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.1, 16), isHighSpeed ? redRing : blueBody);
+      ring.rotation.x = Math.PI * 0.42;
+      ring.position.set(0, 0.84, 1.18);
+      g.add(ring);
+      return g;
+    };
+
+    const makeWand = (tipMat: THREE.Material, tipR: number, len = 1.6) => {
+      const g = new THREE.Group();
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(tipR, 0.32, 12), tipMat);
+      tip.rotation.x = Math.PI;
+      tip.position.y = 0.16;
+      g.add(tip);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, len, 14), steel);
+      shaft.rotation.x = Math.PI * 0.35;
+      shaft.position.set(0, 0.52, 0.65);
+      g.add(shaft);
+      return g;
+    };
+
+    const makeCuringLight = () => {
+      const g = new THREE.Group();
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.36, 18), ledTip);
+      tip.position.y = 0.18;
+      g.add(tip);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 1.6, 18), darkBody);
+      body.rotation.x = Math.PI * 0.38;
+      body.position.set(0, 0.72, 0.68);
+      g.add(body);
+      return g;
+    };
+
+    this.toolMeshes.set("fissure_bur", makeHandpiece(true));
+    this.toolMeshes.set("round_bur", makeHandpiece(false));
+    this.toolMeshes.set("explorer", makeWand(steel, 0.025));
+    this.toolMeshes.set("cold", makeWand(new THREE.MeshStandardMaterial({ color: 0x6cd8ff, roughness: 0.2 }), 0.055));
+    this.toolMeshes.set("percussion", makeWand(steel, 0.11));
+    this.toolMeshes.set("caries_dye", makeWand(dyeMat, 0.05));
+    this.toolMeshes.set("etch_bond", makeWand(new THREE.MeshStandardMaterial({ color: 0x2682ff, roughness: 0.2 }), 0.045));
+    this.toolMeshes.set("composite", makeWand(new THREE.MeshStandardMaterial({ color: 0xe6dbc0, roughness: 0.22 }), 0.065));
+    this.toolMeshes.set("curing_light", makeCuringLight());
+    this.toolMeshes.set("articulating_paper", makeWand(new THREE.MeshStandardMaterial({ color: 0x2a5be0, roughness: 0.7 }), 0.08));
+    this.toolMeshes.set("endo_kfile", makeWand(redRing, 0.02, 1.1));
+
+    for (const m of this.toolMeshes.values()) {
+      m.visible = false;
+      this.toolGroup.add(m);
+    }
+    this.toolGroup.visible = false;
+  }
+
+  public activateCase(c: DentalCase): void {
+    this.activeCase = c;
+    if (!this.landmarksData) return;
+
+    const lm = this.landmarksData.landmarks[c.toothFamily];
+    this.activeLandmark = lm;
+    const isUpper = lm.jaw === "UpperJaw";
+    this.activeJawMesh = isUpper ? this.upperJaw : this.lowerJaw;
+
+    if (this.activeJawMesh) {
+      // Attach cavity patch directly inside the active jaw so it tracks any jaw motion!
+      const center = new THREE.Vector3(...lm.position);
+      const normal = new THREE.Vector3(...lm.normal);
+      const tangent = new THREE.Vector3(...lm.tangent);
+      const bitangent = new THREE.Vector3(...lm.bitangent);
+      if (!isUpper) {
+        // Convert world closed landmark -> LowerJaw local coords (shifted by tmjPivot)
+        center.sub(new THREE.Vector3(...this.landmarksData.tmjPivot));
+      }
+      this.cavity.group.removeFromParent();
+      this.activeJawMesh.add(this.cavity.group);
+      this.cavity.configureForCase(c, this.activeJawMesh, center, normal, tangent, bitangent);
+      this.buildRubberDamAround(this.activeJawMesh, center, normal, tangent, bitangent);
+    }
+
+    this.setRubberDamVisible(false);
+    this.setCameraPreset("buccal");
+  }
+
+  private buildRubberDamAround(
+    jawMesh: THREE.Mesh,
+    center: THREE.Vector3,
+    normal: THREE.Vector3,
+    tangent: THREE.Vector3,
+    bitangent: THREE.Vector3
+  ): void {
+    while (this.rubberDamGroup.children.length > 0) {
+      const ch = this.rubberDamGroup.children[0] as THREE.Mesh;
+      this.rubberDamGroup.remove(ch);
+      ch.geometry?.dispose();
+    }
+    jawMesh.add(this.rubberDamGroup);
+    this.rubberDamGroup.position.copy(center).addScaledVector(normal, -0.06);
+    const basis = new THREE.Matrix4().makeBasis(tangent, bitangent, normal);
+    this.rubberDamGroup.quaternion.setFromRotationMatrix(basis);
+
+    // Teal-blue clinical nitrile sheet with central cutout ring hugging target crown
+    const shape = new THREE.Shape();
+    shape.moveTo(-2.6, -2.0);
+    shape.lineTo(2.6, -2.0);
+    shape.lineTo(2.6, 2.0);
+    shape.lineTo(-2.6, 2.0);
+    shape.closePath();
+
+    const hole = new THREE.Path();
+    hole.absellipse(0, 0, 0.56, 0.52, 0, Math.PI * 2, true, 0);
+    shape.holes.push(hole);
+
+    const geom = new THREE.ShapeGeometry(shape, 28);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x168393,
+      map: this.rubberDamGroup.userData.damAlb,
+      normalMap: this.rubberDamGroup.userData.damNorm,
+      roughness: 0.78,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+    });
+    const sheet = new THREE.Mesh(geom, mat);
+    this.rubberDamGroup.add(sheet);
+
+    // Metallic Ivory wing clamp ring
+    const clamp = new THREE.Mesh(
+      new THREE.TorusGeometry(0.54, 0.048, 12, 32),
+      new THREE.MeshStandardMaterial({ color: 0xe3e8ee, metalness: 0.94, roughness: 0.14 })
+    );
+    clamp.position.z = 0.06;
+    this.rubberDamGroup.add(clamp);
+  }
+
+  public setRubberDamVisible(visible: boolean): void {
+    this.rubberDamGroup.visible = visible;
+  }
+
+  public setCameraPreset(preset: CameraPresetId): void {
+    if (!this.activeLandmark || !this.activeJawMesh) {
+      this.camGoalPos.set(0.4, 0.2, 8.8);
+      this.camGoalTarget.set(0, 0.1, 0.2);
+      this.isTweeningCam = true;
+      return;
+    }
+
+    this.mouthRoot.updateMatrixWorld(true);
+    const isUpper = this.activeLandmark.jaw === "UpperJaw";
+    const localC = new THREE.Vector3(...this.activeLandmark.position);
+    if (!isUpper && this.landmarksData) {
+      localC.sub(new THREE.Vector3(...this.landmarksData.tmjPivot));
+    }
+    const worldC = localC.clone().applyMatrix4(this.activeJawMesh.matrixWorld);
+    const worldN = new THREE.Vector3(...this.activeLandmark.normal)
+      .transformDirection(this.activeJawMesh.matrixWorld)
+      .normalize();
+
+    if (preset === "occlusal") {
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.75).add(new THREE.Vector3(-0.35, 0.0, 1.35));
+      this.camGoalTarget.copy(worldC);
+    } else if (preset === "buccal") {
+      // Clinical chair overview framing BOTH arches + flat resting tongue comfortably inside cockpit!
+      const isPortrait = this.camera.aspect < 0.85;
+      this.camGoalPos.set(worldC.x * 0.28 - 0.65, isUpper ? 0.35 : -0.2, isPortrait ? 13.8 : 11.2);
+      this.camGoalTarget.set(worldC.x * 0.18, 0.0, 0.05);
+    } else if (preset === "proximal") {
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.1).add(new THREE.Vector3(-2.0, isUpper ? -0.35 : 0.35, 1.4));
+      this.camGoalTarget.copy(worldC);
+    } else {
+      // Loupe macro close-up!
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 1.65).add(new THREE.Vector3(-0.18, 0.0, 0.48));
+      this.camGoalTarget.copy(worldC);
+    }
+    this.isTweeningCam = true;
+  }
+
+  public triggerPainWince(): void {
+    this.winceAmt = 1.0;
+  }
+
+  /**
+   * Raycast a screen coordinate onto the active 3D cavity patch.
+   */
+  public applyToolAtClientPoint(
+    clientX: number,
+    clientY: number,
+    tool: ToolId,
+    dt: number,
+    anesthesiaOk: boolean
+  ): { result: CavityTickResult; hitWorld: THREE.Vector3 | null; hitToothOnly: boolean } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+
+    const hits = this.raycaster.intersectObject(this.cavity.mesh, false);
+    if (hits.length > 0 && hits[0].uv) {
+      const uv = hits[0].uv;
+      const hitWorld = hits[0].point.clone();
+      const result = this.cavity.applyToolAtUV(tool, uv.x, 1.0 - uv.y, dt, anesthesiaOk);
+      this.positionActiveTool(tool, hitWorld, hits[0].face?.normal ?? new THREE.Vector3(0, 1, 0), true);
+
+      if (result.particlePos && this.activeJawMesh && (tool === "fissure_bur" || tool === "round_bur")) {
+        const pw = result.particlePos.clone().applyMatrix4(this.activeJawMesh.matrixWorld);
+        this.spawnParticles(pw, result.particleColor, tool === "fissure_bur" ? 4 : 2);
+      }
+
+      if (tool === "curing_light") {
+        this.cureLight.intensity = 18;
+        this.cureLight.position.copy(hitWorld).add(new THREE.Vector3(0, 0.35, 0.35));
+      } else {
+        this.cureLight.intensity = 0;
+      }
+
+      return { result, hitWorld, hitToothOnly: false };
+    }
+
+    // Also allow raycasting onto active jaw for gentle exam feedback
+    this.cureLight.intensity = 0;
+    const jawHits = this.activeJawMesh ? this.raycaster.intersectObject(this.activeJawMesh, false) : [];
+    return {
+      result: {
+        hit: false,
+        resistance: 0,
+        inCaries: false,
+        inSound: false,
+        nearPulp: false,
+        pulpJustExposed: false,
+        painTriggered: false,
+        canalJustFound: null,
+        apexRatio: null,
+        particlePos: null,
+        particleColor: 0xf4eee0,
+      },
+      hitWorld: jawHits.length > 0 ? jawHits[0].point.clone() : null,
+      hitToothOnly: jawHits.length > 0,
+    };
+  }
+
+  public hideTool(): void {
+    this.toolGroup.visible = false;
+    this.cureLight.intensity = 0;
+  }
+
+  private positionActiveTool(tool: ToolId, worldPt: THREE.Vector3, localNormal: THREE.Vector3, spin: boolean): void {
+    this.toolGroup.visible = true;
+    for (const [k, m] of this.toolMeshes.entries()) {
+      m.visible = k === tool;
+    }
+    this.toolGroup.position.copy(worldPt);
+    const up = new THREE.Vector3(0, 1, 0);
+    const nWorld = this.activeJawMesh
+      ? localNormal.clone().transformDirection(this.activeJawMesh.matrixWorld).normalize()
+      : localNormal.clone().normalize();
+    this.toolGroup.quaternion.setFromUnitVectors(up, nWorld);
+
+    if (spin && (tool === "fissure_bur" || tool === "round_bur")) {
+      const m = this.toolMeshes.get(tool);
+      const bur = m?.getObjectByName("spinning_bur");
+      if (bur) bur.rotation.y += 0.85;
+    }
+  }
+
+  private spawnParticles(origin: THREE.Vector3, hexColor: number, count: number): void {
+    const col = new THREE.Color(hexColor);
+    let spawned = 0;
+    for (let i = 0; i < this.particleMeta.length && spawned < count; i++) {
+      const pm = this.particleMeta[i];
+      if (pm.life <= 0) {
+        pm.life = 0.28 + Math.random() * 0.24;
+        pm.maxLife = pm.life;
+        pm.vel.set(
+          (Math.random() - 0.5) * 1.4,
+          0.6 + Math.random() * 1.2,
+          (Math.random() - 0.5) * 1.4
+        );
+        this.particlePositions[i * 3] = origin.x;
+        this.particlePositions[i * 3 + 1] = origin.y;
+        this.particlePositions[i * 3 + 2] = origin.z;
+        // Blend white water mist + tooth dust
+        const mist = Math.random() > 0.55;
+        this.particleColors[i * 3] = mist ? 0.88 : col.r;
+        this.particleColors[i * 3 + 1] = mist ? 0.96 : col.g;
+        this.particleColors[i * 3 + 2] = mist ? 1.0 : col.b;
+        spawned++;
+      }
+    }
+  }
+
+  private handleResize = (): void => {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private startLoop(): void {
+    const tick = () => {
+      this.rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, this.clock.getDelta());
+
+      // Smooth spring camera preset lerp
+      if (this.isTweeningCam) {
+        const k = 1.0 - Math.exp(-dt * 6.5);
+        this.camera.position.lerp(this.camGoalPos, k);
+        this.controls.target.lerp(this.camGoalTarget, k);
+        if (this.camera.position.distanceTo(this.camGoalPos) < 0.03) {
+          this.isTweeningCam = false;
+        }
+      }
+
+      // Subtle living patient breathing & pain wince
+      const t = performance.now() * 0.001;
+      const breath = Math.sin(t * 1.4) * 0.012;
+      if (this.winceAmt > 0.005) {
+        this.winceAmt *= Math.exp(-dt * 5.0);
+      } else {
+        this.winceAmt = 0;
+      }
+      const winceShake = this.winceAmt * Math.sin(t * 48) * 0.045;
+      this.lowerJawPivot.rotation.x = this.lowerBaseRotX + breath - this.winceAmt * 0.08;
+      this.mouthRoot.position.y = Math.sin(t * 1.4) * 0.02 + winceShake * 0.5;
+      this.mouthRoot.rotation.y = winceShake;
+
+      // Keep dental lamp gently tracking camera for wet enamel specular shimmer
+      this.lampLight.position.lerp(
+        new THREE.Vector3(this.camera.position.x + 1.2, this.camera.position.y + 3.2, this.camera.position.z + 2.0),
+        0.12
+      );
+
+      // Update water mist & debris particles
+      for (let i = 0; i < this.particleMeta.length; i++) {
+        const pm = this.particleMeta[i];
+        if (pm.life > 0) {
+          pm.life -= dt;
+          if (pm.life <= 0) {
+            this.particlePositions[i * 3 + 1] = -999;
+          } else {
+            pm.vel.y -= 2.6 * dt;
+            this.particlePositions[i * 3] += pm.vel.x * dt;
+            this.particlePositions[i * 3 + 1] += pm.vel.y * dt;
+            this.particlePositions[i * 3 + 2] += pm.vel.z * dt;
+          }
+        }
+      }
+      (this.particlePoints.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+
+      this.cavity.syncToGPU();
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+    };
+    tick();
+  }
+
+  public dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener("resize", this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.controls.dispose();
+    this.renderer.dispose();
+  }
+}

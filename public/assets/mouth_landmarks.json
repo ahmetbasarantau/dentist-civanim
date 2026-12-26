@@ -1,0 +1,236 @@
+{
+  "model": "./assets/models/patient_mouth.glb",
+  "sourceModel": "Full mouth wax-up by Beomjin Kim (CC-BY-4.0, Sketchfab)",
+  "tmjPivot": [
+    0.0,
+    1.0576,
+    -4.6231
+  ],
+  "recommendedOpenAngleRad": 0.0,
+  "landmarks": {
+    "molar_46": {
+      "key": "molar_46",
+      "fdi": 46,
+      "jaw": "LowerJaw",
+      "position": [
+        -1.9579,
+        -1.1253,
+        -0.5529
+      ],
+      "normal": [
+        0.2232,
+        0.8825,
+        0.4139
+      ],
+      "tangent": [
+        -0.9695,
+        0.2452,
+        0.0
+      ],
+      "bitangent": [
+        -0.1015,
+        -0.4012,
+        0.9103
+      ],
+      "theta": -0.78
+    },
+    "premolar_14": {
+      "key": "premolar_14",
+      "fdi": 14,
+      "jaw": "UpperJaw",
+      "position": [
+        -1.8507,
+        1.3074,
+        0.8371
+      ],
+      "normal": [
+        0.0756,
+        -0.9443,
+        0.3204
+      ],
+      "tangent": [
+        0.9968,
+        0.0798,
+        -0.0
+      ],
+      "bitangent": [
+        -0.0256,
+        0.3193,
+        0.9473
+      ],
+      "theta": -0.5
+    },
+    "incisor_11": {
+      "key": "incisor_11",
+      "fdi": 11,
+      "jaw": "UpperJaw",
+      "position": [
+        -0.442,
+        2.4736,
+        1.9807
+      ],
+      "normal": [
+        -0.0662,
+        0.1108,
+        0.9916
+      ],
+      "tangent": [
+        0.0,
+        -0.9938,
+        0.1111
+      ],
+      "bitangent": [
+        0.9978,
+        0.0073,
+        0.0657
+      ],
+      "theta": -0.11
+    }
+  },
+  "radiographs": {
+    "molar_46_sound": {
+      "path": "./assets/radiographs/molar_46_sound.webp",
+      "toothFamily": "molar_46",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "molar_46_caries_enamel_shallow": {
+      "path": "./assets/radiographs/molar_46_caries_enamel_shallow.webp",
+      "toothFamily": "molar_46",
+      "caseType": "caries_enamel_shallow",
+      "cariesDepthFraction": 0.22,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "molar_46_caries_dentin_moderate": {
+      "path": "./assets/radiographs/molar_46_caries_dentin_moderate.webp",
+      "toothFamily": "molar_46",
+      "caseType": "caries_dentin_moderate",
+      "cariesDepthFraction": 0.52,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "molar_46_caries_deep_reversible": {
+      "path": "./assets/radiographs/molar_46_caries_deep_reversible.webp",
+      "toothFamily": "molar_46",
+      "caseType": "caries_deep_reversible",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "molar_46_caries_pulpal_irreversible": {
+      "path": "./assets/radiographs/molar_46_caries_pulpal_irreversible.webp",
+      "toothFamily": "molar_46",
+      "caseType": "caries_pulpal_irreversible",
+      "cariesDepthFraction": 0.98,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "molar_46_necrotic_periapical_lesion": {
+      "path": "./assets/radiographs/molar_46_necrotic_periapical_lesion.webp",
+      "toothFamily": "molar_46",
+      "caseType": "necrotic_periapical_lesion",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "premolar_14_sound": {
+      "path": "./assets/radiographs/premolar_14_sound.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "premolar_14_caries_enamel_shallow": {
+      "path": "./assets/radiographs/premolar_14_caries_enamel_shallow.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "caries_enamel_shallow",
+      "cariesDepthFraction": 0.22,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "premolar_14_caries_dentin_moderate": {
+      "path": "./assets/radiographs/premolar_14_caries_dentin_moderate.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "caries_dentin_moderate",
+      "cariesDepthFraction": 0.52,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "premolar_14_caries_deep_reversible": {
+      "path": "./assets/radiographs/premolar_14_caries_deep_reversible.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "caries_deep_reversible",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "premolar_14_caries_pulpal_irreversible": {
+      "path": "./assets/radiographs/premolar_14_caries_pulpal_irreversible.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "caries_pulpal_irreversible",
+      "cariesDepthFraction": 0.98,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "premolar_14_necrotic_periapical_lesion": {
+      "path": "./assets/radiographs/premolar_14_necrotic_periapical_lesion.webp",
+      "toothFamily": "premolar_14",
+      "caseType": "necrotic_periapical_lesion",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    },
+    "incisor_11_sound": {
+      "path": "./assets/radiographs/incisor_11_sound.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "sound",
+      "cariesDepthFraction": 0.0,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "incisor_11_caries_enamel_shallow": {
+      "path": "./assets/radiographs/incisor_11_caries_enamel_shallow.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "caries_enamel_shallow",
+      "cariesDepthFraction": 0.22,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "incisor_11_caries_dentin_moderate": {
+      "path": "./assets/radiographs/incisor_11_caries_dentin_moderate.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "caries_dentin_moderate",
+      "cariesDepthFraction": 0.52,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "incisor_11_caries_deep_reversible": {
+      "path": "./assets/radiographs/incisor_11_caries_deep_reversible.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "caries_deep_reversible",
+      "cariesDepthFraction": 0.8,
+      "pulpExposure": false,
+      "periapicalLesion": false
+    },
+    "incisor_11_caries_pulpal_irreversible": {
+      "path": "./assets/radiographs/incisor_11_caries_pulpal_irreversible.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "caries_pulpal_irreversible",
+      "cariesDepthFraction": 0.98,
+      "pulpExposure": true,
+      "periapicalLesion": false
+    },
+    "incisor_11_necrotic_periapical_lesion": {
+      "path": "./assets/radiographs/incisor_11_necrotic_periapical_lesion.webp",
+      "toothFamily": "incisor_11",
+      "caseType": "necrotic_periapical_lesion",
+      "cariesDepthFraction": 1.0,
+      "pulpExposure": true,
+      "periapicalLesion": true
+    }
+  }
+}

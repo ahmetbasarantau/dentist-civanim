@@ -34,7 +34,9 @@ export type ToolId =
   | "composite"
   | "curing_light"
   | "articulating_paper"
-  | "endo_kfile";
+  | "endo_kfile"
+  | "endo_irrigate"
+  | "gutta_percha";
 
 export type CameraPresetId = "occlusal" | "buccal" | "proximal" | "loupe";
 
@@ -113,6 +115,9 @@ export interface CaseMetrics {
   canalsFound: number;
   canalsTotal: number;
   apexHitAccuracy: number; // 0..1
+  endoIrrigated: boolean;
+  endoObturated: boolean;
+  unnecessaryEndo: boolean;
   painEvents: number;
   elapsedSec: number;
   // For sound monitor trap
@@ -126,4 +131,14 @@ export interface CaseEvaluation {
   score: number;
   notes: string[];
   comboDelta: number;
+}
+
+export interface ShiftRecord {
+  patientName: string;
+  toothLabel: string;
+  fdi: number;
+  grade: LetterGrade | "SKIP";
+  score: number;
+  skipped: boolean;
+  notes: string[];
 }

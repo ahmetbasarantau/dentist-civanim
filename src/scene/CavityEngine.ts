@@ -60,6 +60,9 @@ export class CavityEngine {
   private dyeApplied = false;
   private pulpExposed = false;
   private mtaCapped = false;
+  private endoUsed = false;
+  private endoIrrigated = false;
+  private endoObturated = false;
   private occlusionChecked = false;
   private highSpotClearedNotified = false;
   private canalOrifices: Array<{ name: string; u: number; v: number; found: boolean; marker: THREE.Mesh }> = [];
@@ -165,6 +168,9 @@ export class CavityEngine {
     this.dyeApplied = false;
     this.pulpExposed = false;
     this.mtaCapped = false;
+    this.endoUsed = false;
+    this.endoIrrigated = false;
+    this.endoObturated = false;
     this.occlusionChecked = false;
     this.highSpotClearedNotified = false;
     this.apexDepth = 0;
@@ -242,14 +248,25 @@ export class CavityEngine {
         this.basePositions[idx * 3 + 1] = localPt.y;
         this.basePositions[idx * 3 + 2] = localPt.z;
 
-        // Build organic caries lesion profile matching case radiograph depth!
+        // Build organic caries lesion matching the EXACT radiograph location:
+        //   Black I / V -> central fossa; Black II -> proximal marginal ridge; Black III -> proximal corner!
         if (c.cariesDepthFraction > 0.05) {
-          const rx = c.blackClass === "Black II" ? 0.34 : 0.30;
-          const ry = c.blackClass === "Black II" ? 0.28 : 0.26;
-          const offX = c.blackClass === "Black II" ? 0.08 : 0.0;
-          const wob = 0.06 * Math.sin(u * 19.0 + v * 7.0) + 0.04 * Math.cos(v * 23.0 - u * 11.0);
+          let rx = 0.30;
+          let ry = 0.28;
+          let offX = 0.0;
+          let offY = 0.0;
+          if (c.blackClass === "Black II") {
+            rx = 0.26;
+            ry = 0.32;
+            offY = 0.22;
+          } else if (c.blackClass === "Black III") {
+            rx = 0.25;
+            ry = 0.32;
+            offX = 0.20;
+          }
+          const wob = 0.055 * Math.sin(u * 19.0 + v * 7.0) + 0.04 * Math.cos(v * 23.0 - u * 11.0);
           const dx = (u - 0.5 - offX) / rx;
-          const dy = (v - 0.5) / ry;
+          const dy = (v - 0.5 - offY) / ry;
           const d = Math.sqrt(dx * dx + dy * dy) + wob;
           if (d < 1.0) {
             const prof = Math.pow(1.0 - d * d, 0.65);
@@ -336,8 +353,8 @@ export class CavityEngine {
     this.initCarieSum = Math.max(1, cs);
     this.initAffectedSum = Math.max(1, as);
 
-    // Build endo canal orifice markers tucked inside the cavity floor
-    if (c.requiresEndo) {
+    // Build endo canal orifice markers for ALL carious cases so player chooses freely (no spoilers!)
+    if (c.cariesDepthFraction > 0.05) {
       const layouts: Record<string, Array<[number, number]>> = {
         molar_46: [
           [0.37, 0.40],
@@ -354,11 +371,11 @@ export class CavityEngine {
       c.canalNames.forEach((name, idx) => {
         const [u, v] = pts[idx] ?? [0.5, 0.5];
         const m = new THREE.Mesh(
-          new THREE.SphereGeometry(0.032, 12, 10),
+          new THREE.SphereGeometry(0.030, 12, 10),
           new THREE.MeshStandardMaterial({
             color: 0x3b0c0f,
             emissive: 0x000000,
-            roughness: 0.2,
+            roughness: 0.22,
           })
         );
         m.visible = false;
@@ -443,6 +460,43 @@ export class CavityEngine {
     this.mtaCapped = true;
     this.texDirty = true;
     this.syncToGPU(true);
+  }
+
+  public applyEndoIrrigation(): boolean {
+    const anyFound = this.canalOrifices.some((o) => o.found);
+    if (!anyFound && !this.endoUsed) return false;
+    this.endoUsed = true;
+    this.endoIrrigated = true;
+    for (const o of this.canalOrifices) {
+      if (o.found && !this.endoObturated) {
+        const mat = o.marker.material as THREE.MeshStandardMaterial;
+        mat.color.setHex(0x46d8ff);
+        mat.emissive.setHex(0x1cb2d8);
+        mat.emissiveIntensity = 1.2;
+      }
+    }
+    this.texDirty = true;
+    this.syncToGPU(true);
+    return true;
+  }
+
+  public applyGuttaPercha(): boolean {
+    const anyFound = this.canalOrifices.some((o) => o.found);
+    if (!anyFound) return false;
+    this.endoUsed = true;
+    this.endoObturated = true;
+    for (const o of this.canalOrifices) {
+      const mat = o.marker.material as THREE.MeshStandardMaterial;
+      mat.color.setHex(0xe8744a); // warm coral-orange gutta-percha cone seal!
+      mat.emissive.setHex(0xc24922);
+      mat.emissiveIntensity = 0.55;
+      mat.roughness = 0.16;
+      o.marker.visible = true;
+      o.found = true;
+    }
+    this.texDirty = true;
+    this.syncToGPU(true);
+    return true;
   }
 
   public applyOcclusionCheck(): boolean {
@@ -606,14 +660,15 @@ export class CavityEngine {
               this.occlusionChecked = true;
               this.texDirty = true;
             }
-          } else if (tool === "endo_kfile" && this.activeCase.requiresEndo) {
+          } else if (tool === "endo_kfile") {
+            this.endoUsed = true;
             this.apexDepth = Math.min(1.0, this.apexDepth + stepDt * 0.16);
             const distFromIdeal = Math.abs(this.apexDepth - 0.88);
             res.apexRatio = Math.min(1.0, distFromIdeal * 2.0);
             this.bestApexAcc = Math.max(this.bestApexAcc, Math.max(0, 1.0 - distFromIdeal * 2.8));
-            // Check canal discovery
+            // Check canal discovery (works on any tooth so player chooses freely)
             for (const o of this.canalOrifices) {
-              if (!o.found && Math.hypot(su - o.u, sv - o.v) < 0.14) {
+              if (!o.found && Math.hypot(su - o.u, sv - o.v) < 0.16) {
                 o.found = true;
                 (o.marker.material as THREE.MeshStandardMaterial).emissive.setHex(0x28d6a8);
                 (o.marker.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;
@@ -710,11 +765,12 @@ export class CavityEngine {
       this.geomDirty = false;
 
       // Update canal orifice markers on carved pulp floor
+      const depthThreshold = this.activeCase?.requiresEndo ? 0.42 : 0.58;
       for (const o of this.canalOrifices) {
         const ix = Math.round(o.u * (N - 1));
         const iy = Math.round(o.v * (N - 1));
         const idx = iy * N + ix;
-        o.marker.visible = this.depth[idx] > 0.42;
+        o.marker.visible = this.endoObturated || (this.compFill[idx] < 0.35 && this.depth[idx] > depthThreshold);
         o.marker.position.set(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
         o.marker.position.addScaledVector(this.drillNormal, 0.025);
       }
@@ -966,6 +1022,9 @@ export class CavityEngine {
       canalsTotal: this.canalOrifices.length,
       apexHitAccuracy: this.bestApexAcc,
       apexDepthMm: Number((this.apexDepth * 2.2 - 1.9).toFixed(1)), // -1.9 -> 0.0 -> +0.3
+      endoUsed: this.endoUsed,
+      endoIrrigated: this.endoIrrigated,
+      endoObturated: this.endoObturated,
       dyeApplied: this.dyeApplied,
     };
   }

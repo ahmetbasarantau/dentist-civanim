@@ -231,13 +231,13 @@ export class MouthScene {
            float gMix = clamp(enamelMask * 1.4, 0.0, 1.0);
            vec3 gingivaCol = mix(gingivaBase, gingivaMargin, gMix) * (0.82 + 0.18 * fissureAO);
 
-           diffuseColor.rgb = mix(gingivaCol, enamelCol, smoothstep(0.28, 0.62, enamelMask));`
+           diffuseColor.rgb = mix(gingivaCol, enamelCol, smoothstep(0.38, 0.56, enamelMask));`
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
            float eMaskR = clamp(vScanMask.r, 0.0, 1.0);
-           roughnessFactor = mix(0.25, 0.10, smoothstep(0.25, 0.65, eMaskR));`
+           roughnessFactor = mix(0.25, 0.10, smoothstep(0.35, 0.58, eMaskR));`
         );
     };
 
@@ -451,6 +451,8 @@ export class MouthScene {
     this.toolMeshes.set("curing_light", makeCuringLight());
     this.toolMeshes.set("articulating_paper", makeWand(new THREE.MeshStandardMaterial({ color: 0x2a5be0, roughness: 0.7 }), 0.08));
     this.toolMeshes.set("endo_kfile", makeWand(redRing, 0.02, 1.1));
+    this.toolMeshes.set("endo_irrigate", makeWand(new THREE.MeshStandardMaterial({ color: 0x46d8ff, roughness: 0.2 }), 0.032, 1.25));
+    this.toolMeshes.set("gutta_percha", makeWand(new THREE.MeshStandardMaterial({ color: 0xe8744a, roughness: 0.24 }), 0.036, 1.2));
 
     for (const m of this.toolMeshes.values()) {
       m.visible = false;

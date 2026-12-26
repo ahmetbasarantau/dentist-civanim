@@ -74,6 +74,18 @@ interface Template {
 
 const TEMPLATES: Template[] = [
   {
+    caseType: "caries_enamel_shallow",
+    diagnosis: "reversible_pulpitis",
+    requiresEndo: false,
+    depth: 0.26,
+    hasPA: false,
+    blackClass: "Black I",
+    complaint: "Fırçalarken hafif koyuluk gördüm, bazen tatlıda hafif sızlıyor.",
+    cold: "Hafif, kısa süreli hassasiyet (1–2 sn, vital).",
+    perc: "Negatif (−).",
+    explorer: "Yüzeyel fissürde hafif takılma, dentin sağlam.",
+  },
+  {
     caseType: "caries_dentin_moderate",
     diagnosis: "reversible_pulpitis",
     requiresEndo: false,
@@ -196,7 +208,7 @@ export function createAhmetBasaranCase(seed?: number): DentalCase {
   const s = seed ?? (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
   const rng = mulberry32(s);
   const fam: ToothFamily = rng() < 0.5 ? "premolar_14" : "incisor_11";
-  const tplIdx = [0, 1, 2][Math.floor(rng() * 3)];
+  const tplIdx = [0, 1, 2, 3][Math.floor(rng() * 4)];
   const tpl = TEMPLATES[tplIdx];
   return buildCaseFrom(
     `vip_ahmet_${s}`,
@@ -233,7 +245,10 @@ export function generateShift(daily = false, seedOverride?: number): DentalCase[
     ],
     rng
   );
-  const tplPool = shuffle<number>([0, 1, 2, 3, 4], rng);
+  const tplPool = shuffle<number>(
+    TEMPLATES.map((_, i) => i),
+    rng
+  ).slice(0, 5);
   const namePool = shuffle<string>(NAMES, rng);
 
   // Pick 1 guaranteed non-sound case (+ 35% chance for a 2nd) for uncontrolled hypertension trap
@@ -348,14 +363,37 @@ export function evaluateCase(c: DentalCase, m: CaseMetrics): CaseEvaluation {
     }
     if (c.requiresEndo) {
       if (m.canalsFound < m.canalsTotal) {
-        score -= 16;
+        score -= 14;
         notes.push(`${m.canalsTotal - m.canalsFound} kanal ağzı bulunamadı (${c.canalNames.join(", ")}).`);
       }
       if (m.apexHitAccuracy < 0.72) {
-        score -= 14;
+        score -= 10;
         notes.push("Apex Locator yeşil 0.0 mm çalışma boyuna tam oturmadı.");
       }
+      if (!m.endoIrrigated) {
+        score -= 10;
+        notes.push("Kanalları NaOCl ile irrige etmeden kapattın.");
+      }
+      if (!m.endoObturated) {
+        score -= 18;
+        notes.push("Kanalları Gutta-Percha ile doldurmadan hastayı gönderdin!");
+      }
+      if (m.compositeFilledPct < 60) {
+        score -= 14;
+        notes.push("Kanal sonrası giriş kavitesini kompozit ile kapatmadan dişi açık bıraktın!");
+      } else if (m.curedPct < 65) {
+        score -= 8;
+        notes.push("Kanal üstü dolgunun LED ışık polimerizasyonu eksik kaldı.");
+      }
+      if (!m.occlusionChecked) {
+        score -= 5;
+        notes.push("Artikülasyon kağıdıyla kapanış kontrolü yapılmadı.");
+      }
     } else {
+      if (m.unnecessaryEndo) {
+        score -= 22;
+        notes.push("Vital/reversible dişe gereksiz kanal tedavisi uyguladın!");
+      }
       if (m.compositeFilledPct < 65) {
         score -= 14;
         notes.push("Kompozit restorasyon eksik kaldı.");

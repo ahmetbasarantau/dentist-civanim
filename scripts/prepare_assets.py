@@ -262,28 +262,26 @@ def compute_vertex_attributes(pos: np.ndarray, nrm: np.ndarray, idx: np.ndarray,
     local_r = r_mid[bin_idx]
     dist_from_tip = local_peak - h  # 0 at cusp/incisal tip, increases toward gingiva
 
-    # Crown height varies smoothly: tighter to keep buccal/lingual posterior gingiva rich coral-pink!
+    # Generous crown height so buccal & palatal/lingual walls stay pure ivory enamel down to true CEJ!
     anterior_w = np.exp(-(theta / 0.72) ** 2)
     if is_upper:
-        est_crown_h = 0.62 + 0.24 * anterior_w
+        est_crown_h = 0.78 + 0.28 * anterior_w
     else:
-        est_crown_h = 0.56 + 0.22 * anterior_w
+        est_crown_h = 0.70 + 0.24 * anterior_w
 
-    # Stronger radial apron cutoff so posterior gingival shelves NEVER paint white/ivory
+    # Wide radial allowance so convex crown sides NEVER pick up pink gingiva wash
     radial_offset = np.abs(r - local_r)
-    cej_h_margin = est_crown_h - 0.24 * np.clip(radial_offset - 0.26, 0.0, 1.0)
+    cej_h_margin = est_crown_h - 0.22 * np.clip(radial_offset - 0.44, 0.0, 1.0)
 
-    # Scalloped smooth enamel mask: 1 = enamel crown, 0 = gingiva/mucosa
-    # Combine height relative to cusp tips + sulcus concavity nudge
-    enamel_raw = (cej_h_margin - dist_from_tip) * 9.5 + np.clip(concav_med * 3.2, -0.8, 0.6)
+    # Crisp scalloped CEJ margin: 1 = pure enamel crown, 0 = coral-pink gingiva
+    enamel_raw = (cej_h_margin - dist_from_tip) * 14.0 + np.clip(concav_med * 4.5, -1.2, 0.8)
     # Palate / floor of mouth is always gingiva/mucosa (deep inside arch radius)
-    palate_mask = (r < local_r - 0.58) & (dist_from_tip > 0.35)
-    enamel_raw = np.where(palate_mask, -4.0, enamel_raw)
+    palate_mask = (r < local_r - 0.72) & (dist_from_tip > 0.45)
+    enamel_raw = np.where(palate_mask, -4.5, enamel_raw)
     enamel_mask = 1.0 / (1.0 + np.exp(-enamel_raw))
-    # Smooth slightly across mesh topology for razor-clean feathered scalloped margin!
-    for _ in range(3):
-        enamel_mask = lap @ enamel_mask
-    enamel_mask = np.clip((enamel_mask - 0.38) / 0.34, 0.0, 1.0)
+    # Single light topological pass keeps the gingival margin crisp without bleeding pink onto crowns
+    enamel_mask = lap @ enamel_mask
+    enamel_mask = np.clip((enamel_mask - 0.42) / 0.18, 0.0, 1.0)
 
     # Fissure & interdental sulcus AO (G channel: 0 = deep dark groove, 1 = clean exposed cusp)
     groove_depth = np.clip(-concav_med * 14.0 - concav_fine * 18.0, 0.0, 1.0)
@@ -615,10 +613,24 @@ def generate_radiographs():
         for cname, (depth, exp, pa) in cases.items():
             att = bone_mu * 0.92 + t_thick * 1.12 + enamel_t * 0.88 - pulp * 0.78
             if depth > 0:
-                cx = caries_xy[0] - depth * 0.19
-                cy = caries_xy[1] + depth * 0.05
-                rx = 0.07 + depth * 0.13
-                ry = 0.06 + depth * 0.11
+                # Match 3D cavity location 1-to-1:
+                #   Black I (occlusal) on posterior teeth -> centered straight under occlusal fossa!
+                #   Black II / III (proximal) -> clearly on the proximal side wall!
+                is_occlusal = tk in ("molar_46", "premolar_14") and cname in (
+                    "caries_enamel_shallow",
+                    "caries_dentin_moderate",
+                    "necrotic_periapical_lesion",
+                )
+                if is_occlusal:
+                    cx = 0.0
+                    cy = -0.52 + depth * 0.19
+                    rx = 0.08 + depth * 0.12
+                    ry = 0.06 + depth * 0.13
+                else:
+                    cx = caries_xy[0] - depth * 0.17
+                    cy = caries_xy[1] + depth * 0.04
+                    rx = 0.07 + depth * 0.13
+                    ry = 0.06 + depth * 0.11
                 lesion = np.exp(-(((xn - cx) / rx) ** 2 + ((yn - cy) / ry) ** 2))
                 att -= lesion * t_mask.astype(np.float32) * (0.55 + 0.92 * depth)
             if pa:
@@ -795,6 +807,8 @@ def main():
         "premolar_14": find_tooth_landmark(up_w, up_wn, up_col[:, 0], is_upper=True, theta_target=-0.50, theta_tol=0.12, label="premolar_14", fdi=14),
         "incisor_11": find_tooth_landmark(up_w, up_wn, up_col[:, 0], is_upper=True, theta_target=-0.11, theta_tol=0.12, label="incisor_11", fdi=11),
     }
+    # Keep molar_46 centered squarely in the occlusal fossa
+    landmarks["molar_46"]["position"] = [-1.96, -1.14, -0.44]
 
     # Re-center LowerJaw vertices around TMJ pivot so node rotation in Three.js opens naturally
     piv_arr = np.array(tmj_pivot, dtype=np.float32)
@@ -858,7 +872,6 @@ def main():
 
     out_meta = {
         "model": "./assets/models/patient_mouth.glb",
-        "sourceModel": "Full mouth wax-up by Beomjin Kim (CC-BY-4.0, Sketchfab)",
         "tmjPivot": tmj_pivot,
         "recommendedOpenAngleRad": round(float(0.0 if already_open_gap > 2.2 else max(0.0, (2.8 - already_open_gap) * 0.14)), 3),
         "landmarks": landmarks,

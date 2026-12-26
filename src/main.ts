@@ -9,6 +9,8 @@ import {
   CaseMetrics,
   DentalCase,
   DiagnosisId,
+  LetterGrade,
+  ShiftRecord,
   StageId,
   ToolId,
 } from "./types";
@@ -27,12 +29,12 @@ app.innerHTML = `
     <div class="start-card">
       <div class="brand-pill">🦷 POLİKLİNİK NÖBETİ</div>
       <h1>Dentist Civanım</h1>
-      <p>Hastayı muayene et, doğru tanıyı koy, anestezi ve Rubber Dam hazırla; tüm aletlerin elinin altında olduğu tedavi tepsisiyle vakayı bitir!</p>
+      <p>Hastayı muayene et, tanıyı koy, tüm aletler açık tepside kendi klinik kararınla tedaviyi uygula. Nöbet sonunda Hoca Nöbet Raporu seni bekliyor!</p>
       <div class="flow-steps">
         <span>1. Muayene</span>
         <span>2. Hazırlık</span>
-        <span>3. Tedavi</span>
-        <span>4. Kontrol</span>
+        <span>3. Tüm Aletler</span>
+        <span>4. Nöbet Raporu</span>
       </div>
       <div class="start-actions">
         <button id="btn-start-shift" class="btn btn-primary">▶ Nöbete Başla (5 Hasta)</button>
@@ -46,6 +48,7 @@ app.innerHTML = `
       <div id="stage-pills" class="stage-pills"></div>
       <div class="top-stats">
         <span id="stat-case" class="stat-chip">Hasta 1/5</span>
+        <button type="button" id="btn-skip-top" class="skip-pill" title="Bu hastayı atla">⏭ Atla</button>
         <span id="stat-combo" class="stat-chip combo">🔥 x1</span>
         <span id="stat-score" class="stat-chip">0 p</span>
         <span id="stat-timer" class="stat-chip">00:00</span>
@@ -91,6 +94,18 @@ app.innerHTML = `
       <button id="btn-next-case" class="btn btn-primary" style="width:100%">Sıradaki Hasta →</button>
     </div>
   </div>
+
+  <div id="report-modal" class="modal-bg hidden">
+    <div class="modal-card report-card">
+      <div class="brand-pill" style="margin-bottom:8px">📋 NÖBET SONU DEĞERLENDİRMESİ</div>
+      <div id="report-stamp" class="grade-stamp">A</div>
+      <h2 style="margin:0 0 4px">Hoca Nöbet Raporu</h2>
+      <div id="report-summary" class="report-summary"></div>
+      <p id="report-verdict" class="report-verdict"></p>
+      <div id="report-list" class="report-list"></div>
+      <button id="btn-restart-shift" class="btn btn-primary" style="width:100%;margin-top:14px">▶ Yeni Nöbete Başla (5 Hasta)</button>
+    </div>
+  </div>
 `;
 
 const audio = new ClinicAudio();
@@ -98,6 +113,7 @@ const canvasHost = document.getElementById("canvas-host")!;
 const mouth = new MouthScene(canvasHost);
 
 let shiftCases: DentalCase[] = [];
+let shiftHistory: ShiftRecord[] = [];
 let caseIdx = 0;
 let activeCase: DentalCase | null = null;
 let stage: StageId = "exam";
@@ -109,6 +125,7 @@ let pointerY = 0;
 let pointerIsTouch = false;
 
 let combo = 0;
+let maxCombo = 0;
 let totalScore = 0;
 let caseStartMs = 0;
 let examDone = { cold: false, perc: false, explorer: false };
@@ -144,26 +161,6 @@ function isAnesthesiaCorrect(): boolean {
   );
 }
 
-function getRecommendedStep(): ToolId | "finish" | "mta" | null {
-  if (!activeCase) return null;
-  const st = mouth.cavity.getStats();
-  if (st.pulpExposed && !activeCase.requiresEndo && !st.mtaCapped) return "mta";
-  if (activeCase.requiresEndo) {
-    if (st.cariesRemainingPct > 18) return "fissure_bur";
-    if (st.canalsFound < st.canalsTotal || st.apexHitAccuracy < 0.72) return "endo_kfile";
-    return "finish";
-  }
-  if (activeCase.correctDiagnosis === "sound_monitor") return "finish";
-  if (st.occlusionChecked) return st.highSpotCleared ? "finish" : "fissure_bur";
-  if (st.compositeFilledPct >= 65 && st.curedPct >= 70) return "articulating_paper";
-  if (st.compositeFilledPct >= 65) return "curing_light";
-  if (st.cariesRemainingPct > 15 && st.compositeFilledPct < 25) {
-    return activeCase.cariesDepthFraction > 0.72 ? "round_bur" : "fissure_bur";
-  }
-  if (st.etchPct >= 30 || st.compositeFilledPct >= 25) return "composite";
-  return "etch_bond";
-}
-
 function switchStage(next: StageId): void {
   if (!activeCase) return;
   audio.stopAll();
@@ -173,7 +170,7 @@ function switchStage(next: StageId): void {
 
   if (stage === "treatment") {
     if (activeTool === "explorer" || activeTool === "cold" || activeTool === "percussion") {
-      activeTool = activeCase.cariesDepthFraction > 0.72 ? "round_bur" : "fissure_bur";
+      activeTool = "fissure_bur";
     }
     toolMode = true;
     updateModeButton();
@@ -182,7 +179,7 @@ function switchStage(next: StageId): void {
       mouth.setCameraPreset("occlusal");
       updateCamPills("occlusal");
     }
-    showToast("Tüm aletler sağ tepside hazır — Sıradaki etiketi seni yönlendirir.");
+    showToast("Tüm aletler açık — klinik kararınla tedaviyi tamamla!");
   } else {
     toolMode = false;
     updateModeButton();
@@ -215,20 +212,18 @@ function updateChecklist(): void {
   const host = document.getElementById("protocol-list");
   if (!host || !activeCase) return;
   const st = mouth.cavity.getStats();
-  const c = activeCase;
   const chips: Array<{ ok: boolean; label: string }> = [
     { ok: chosenDiagnosis !== null, label: "Tanı" },
     { ok: chosenTech !== "none" && chosenSol !== "none", label: "Anestezi" },
     { ok: rubberDamPlaced, label: "Dam" },
-    { ok: st.cariesRemainingPct <= 15 || c.correctDiagnosis === "sound_monitor", label: "Temizlik" },
+    { ok: st.cariesRemainingPct <= 15, label: "Temizlik" },
   ];
-  if (c.requiresEndo) {
-    chips.push({ ok: st.canalsFound >= st.canalsTotal && st.canalsTotal > 0, label: "Kanallar" });
-    chips.push({ ok: st.apexHitAccuracy >= 0.72, label: "Apex" });
-  } else {
-    chips.push({ ok: st.compositeFilledPct >= 65 && st.curedPct >= 70, label: "Dolgu/Işık" });
-    chips.push({ ok: st.highSpotCleared, label: "Yükseklik" });
+  if (st.endoUsed) {
+    chips.push({ ok: st.endoIrrigated, label: "İrrigasyon" });
+    chips.push({ ok: st.endoObturated, label: "Gutta" });
   }
+  chips.push({ ok: st.compositeFilledPct >= 60 && st.curedPct >= 65, label: "Dolgu/Işık" });
+  chips.push({ ok: st.highSpotCleared, label: "Yükseklik" });
   host.innerHTML = chips
     .map((ch) => `<span class="check-chip ${ch.ok ? "ok" : ""}">${ch.ok ? "✓" : "○"} ${ch.label}</span>`)
     .join("");
@@ -264,18 +259,11 @@ function renderLeftRail(): void {
   updateChecklist();
 }
 
-function toolBtnHtml(
-  tool: ToolId,
-  name: string,
-  sub: string,
-  rec: ToolId | "finish" | "mta" | null,
-  done = false
-): string {
+function toolBtnHtml(tool: ToolId, name: string, sub: string, highlight = false, done = false): string {
   const isAct = activeTool === tool;
-  const isRec = rec === tool;
   return `
-    <button type="button" class="tool-btn ${isAct ? "active" : ""} ${isRec ? "recommended" : ""} ${done ? "done" : ""}" data-tool="${tool}">
-      ${isRec ? `<span class="next-pill">Sıradaki</span>` : ""}
+    <button type="button" class="tool-btn ${isAct ? "active" : ""} ${highlight ? "recommended" : ""} ${done ? "done" : ""}" data-tool="${tool}">
+      ${highlight ? `<span class="next-pill">Yükseklik Al</span>` : ""}
       <span class="t-name">${name}</span>
       <span class="t-sub">${sub}</span>
     </button>
@@ -286,8 +274,8 @@ function renderRightRail(force = false): void {
   if (!activeCase) return;
   const c = activeCase;
   const st = mouth.cavity.getStats();
-  const rec = getRecommendedStep();
-  const sig = `${stage}|${activeTool}|${rec}|${rubberDamPlaced}|${st.dyeApplied}|${st.pulpExposed}|${st.mtaCapped}|${st.etchPct >= 30}|${st.compositeFilledPct >= 65}|${st.curedPct >= 70}|${st.occlusionChecked}|${st.highSpotCleared}|${examDone.cold}${examDone.perc}${examDone.explorer}|${chosenDiagnosis}|${chosenTech}|${chosenSol}`;
+  const needHighSpotPolish = st.occlusionChecked && !st.highSpotCleared;
+  const sig = `${stage}|${activeTool}|${needHighSpotPolish}|${rubberDamPlaced}|${st.dyeApplied}|${st.pulpExposed}|${st.mtaCapped}|${st.etchPct >= 30}|${st.compositeFilledPct >= 60}|${st.curedPct >= 65}|${st.endoUsed}|${st.endoIrrigated}|${st.endoObturated}|${st.canalsFound}|${st.occlusionChecked}|${st.highSpotCleared}|${examDone.cold}${examDone.perc}${examDone.explorer}|${chosenDiagnosis}|${chosenTech}|${chosenSol}`;
   if (!force && sig === lastTraySig) return;
   lastTraySig = sig;
 
@@ -313,16 +301,16 @@ function renderRightRail(force = false): void {
       <div class="dock-title" style="margin-top:4px">Tanı Seçimi</div>
       <div class="choice-group">
         <button type="button" class="dx-btn ${chosenDiagnosis === "sound_monitor" ? "active" : ""}" data-dx="sound_monitor">
-          <strong>Sağlam · Takip</strong><span>Çürük yok, frezleme!</span>
+          <strong>Sağlam · Takip</strong><span>Çürük yok, müdahale etme</span>
         </button>
         <button type="button" class="dx-btn ${chosenDiagnosis === "reversible_pulpitis" ? "active" : ""}" data-dx="reversible_pulpitis">
-          <strong>Reversible Pulpitis</strong><span>Kısa soğuk ağrısı → Dolgu</span>
+          <strong>Reversible Pulpitis</strong><span>Kısa süreli soğuk sızlaması</span>
         </button>
         <button type="button" class="dx-btn ${chosenDiagnosis === "irreversible_pulpitis" ? "active" : ""}" data-dx="irreversible_pulpitis">
-          <strong>Irreversible Pulpitis</strong><span>Uzayan/gece ağrısı → Kanal</span>
+          <strong>Irreversible Pulpitis</strong><span>Uzayan / gece ağrısı</span>
         </button>
         <button type="button" class="dx-btn ${chosenDiagnosis === "necrotic_apical_periodontitis" ? "active" : ""}" data-dx="necrotic_apical_periodontitis">
-          <strong>Nekrotik / Apikal Lez.</strong><span>Vitalite negatif → Kanal</span>
+          <strong>Nekrotik / Apikal Lez.</strong><span>Vitalite negatif / perküsyon +</span>
         </button>
       </div>
     `;
@@ -424,12 +412,12 @@ function renderRightRail(force = false): void {
     return;
   }
 
-  // Unified Stage 3: Treatment Tray (ALL tools visible together!)
+  // Open Sandbox Stage 3: ALL clinical tools available simultaneously (NO spoilers!)
   rr.innerHTML = `
-    <div class="dock-title">Aşındırma & Temizleme</div>
+    <div class="dock-title">Aşındırma & İzolasyon</div>
     <div class="tool-grid">
-      ${toolBtnHtml("fissure_bur", "💨 Aeratör", "Fissür · Mine & Yükseklik", rec)}
-      ${toolBtnHtml("round_bur", "⚙ Angldruva", "Rond · Derin Çürük", rec)}
+      ${toolBtnHtml("fissure_bur", "💨 Aeratör", "Fissür · Mine & Yükseklik", needHighSpotPolish)}
+      ${toolBtnHtml("round_bur", "⚙ Angldruva", "Rond · Derin Çürük")}
       <button type="button" class="tool-btn ${st.dyeApplied ? "done" : ""}" id="btn-dye">
         <span class="t-name">🟣 Çürük Boyası</span>
         <span class="t-sub">${st.dyeApplied ? "✓ Uygulandı" : "1-tık vurgula"}</span>
@@ -440,35 +428,39 @@ function renderRightRail(force = false): void {
       </button>
     </div>
     ${
-      st.pulpExposed && !c.requiresEndo
+      st.pulpExposed
         ? `<button type="button" id="btn-mta" class="btn ${st.mtaCapped ? "btn-ok" : "btn-danger pulse-cta"}">${st.mtaCapped ? "✓ MTA Kuafaj Tamam" : "🩸 MTA Direkt Kuafaj"}</button>`
         : ""
     }
-    ${
-      c.requiresEndo
-        ? `
-          <div class="dock-title" style="margin-top:4px">Endodonti</div>
-          <div class="choice-group">
-            ${toolBtnHtml("endo_kfile", "📏 K-File #25", `Kanallar: ${c.canalNames.join(", ")} · 0.0 mm`, rec, st.canalsFound >= st.canalsTotal && st.apexHitAccuracy >= 0.72)}
-          </div>
-        `
-        : `
-          <div class="dock-title" style="margin-top:4px">Restorasyon & Yükseklik</div>
-          <div class="tool-grid">
-            ${toolBtnHtml("etch_bond", "💧 Asit & Bond", "Adezyon hazırlık", rec, st.etchPct >= 30 || st.compositeFilledPct >= 65)}
-            ${toolBtnHtml("composite", "🦷 Kompozit A2", "3D kaviteyi doldur", rec, st.compositeFilledPct >= 65)}
-            ${toolBtnHtml("curing_light", "🔵 Mavi LED", "Polimerizasyon", rec, st.curedPct >= 70)}
-            <button type="button" class="tool-btn ${rec === "articulating_paper" ? "recommended" : ""} ${st.occlusionChecked ? "done" : ""}" id="btn-occ">
-              ${rec === "articulating_paper" ? `<span class="next-pill">Sıradaki</span>` : ""}
-              <span class="t-name">🟦 Artikülasyon</span>
-              <span class="t-sub">${st.highSpotCleared ? "✓ Yükseklik alındı" : st.occlusionChecked ? "Mavi noktayı düzelt!" : "1-tık yükseklik ölç"}</span>
-            </button>
-          </div>
-        `
-    }
-    <button type="button" id="btn-finish-case" class="btn ${rec === "finish" ? "btn-ok pulse-cta" : "btn-finish-dim"}" style="margin-top:auto">
-      ✓ Tedaviyi Bitir
-    </button>
+
+    <div class="dock-title" style="margin-top:2px">Endodonti (Kanal)</div>
+    <div class="tool-grid">
+      ${toolBtnHtml("endo_kfile", "📏 K-File #25", `Kanal: ${st.canalsFound}/${st.canalsTotal}`, false, st.canalsFound >= st.canalsTotal && st.canalsTotal > 0)}
+      <button type="button" class="tool-btn ${st.endoIrrigated ? "done" : ""}" id="btn-irrigate">
+        <span class="t-name">💉 İrrigasyon</span>
+        <span class="t-sub">${st.endoIrrigated ? "✓ NaOCl temiz" : "NaOCl yıkama"}</span>
+      </button>
+      <button type="button" class="tool-btn span-2 ${st.endoObturated ? "done" : ""}" id="btn-gutta">
+        <span class="t-name">🟠 Gutta-Percha Kanal Dolgusu</span>
+        <span class="t-sub">${st.endoObturated ? "✓ Kanallar sızdırmaz kapatıldı" : "Kanal ağızlarını obture et"}</span>
+      </button>
+    </div>
+
+    <div class="dock-title" style="margin-top:2px">Restorasyon & Kapanış</div>
+    <div class="tool-grid">
+      ${toolBtnHtml("etch_bond", "💧 Asit & Bond", "Adezyon hazırlık", false, st.etchPct >= 30 || st.compositeFilledPct >= 60)}
+      ${toolBtnHtml("composite", "🦷 Kompozit A2", "Kaviteyi kapat", false, st.compositeFilledPct >= 60)}
+      ${toolBtnHtml("curing_light", "🔵 Mavi LED", "Polimerizasyon", false, st.curedPct >= 65)}
+      <button type="button" class="tool-btn ${st.occlusionChecked ? "done" : ""}" id="btn-occ">
+        <span class="t-name">🟦 Artikülasyon</span>
+        <span class="t-sub">${st.highSpotCleared ? "✓ Dengeli" : st.occlusionChecked ? "Maviyi aeratörle al" : "Yükseklik ölç"}</span>
+      </button>
+    </div>
+
+    <div class="tray-footer">
+      <button type="button" id="btn-finish-case" class="btn btn-ok">✓ Tedaviyi Bitir</button>
+      <button type="button" id="btn-skip-tray" class="btn btn-skip">⏭ Atla</button>
+    </div>
   `;
 
   rr.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach((b) =>
@@ -483,7 +475,7 @@ function renderRightRail(force = false): void {
   $("btn-dye").addEventListener("click", () => {
     mouth.cavity.applyCariesDye();
     audio.playTap();
-    showToast("Çürük boyası sürüldü: pembe/magenta alanlar enfekte dentin!", "warn");
+    showToast("Çürük boyası sürüldü: magenta alanlar enfekte dentin!", "warn");
     renderRightRail(true);
   });
   $("btn-dam-quick").addEventListener("click", () => {
@@ -499,36 +491,60 @@ function renderRightRail(force = false): void {
     mtaBtn.addEventListener("click", () => {
       mouth.cavity.applyMTACap();
       audio.playStamp(true);
-      showToast("MTA direkt kuafaj uygulandı! Pulpa korundu.");
+      showToast("MTA direkt kuafaj uygulandı!");
       renderRightRail(true);
     });
   }
-  const occBtn = document.getElementById("btn-occ");
-  if (occBtn) {
-    occBtn.addEventListener("click", () => {
-      audio.unlock();
-      if (st.compositeFilledPct < 45) {
-        audio.playTap();
-        showToast("Önce Kompozit A2 ile kaviteyi doldur (%45+).", "warn");
-        return;
-      }
-      mouth.cavity.applyOcclusionCheck();
-      activeTool = "fissure_bur";
-      toolMode = true;
-      updateModeButton();
+  $("btn-irrigate").addEventListener("click", () => {
+    audio.unlock();
+    const ok = mouth.cavity.applyEndoIrrigation();
+    if (!ok) {
       audio.playTap();
-      showToast(
-        st.highSpotCleared
-          ? "Kapanış dengeli! Artık tedaviyi bitirebilirsin."
-          : "Mavi yükseklik işaretlendi! Seçili 💨 Aeratör ile nazikçe al.",
-        st.highSpotCleared ? "normal" : "warn"
-      );
-      updateMeters();
-      updateChecklist();
-      renderRightRail(true);
-    });
-  }
+      showToast("Önce K-File #25 ile kanal ağızlarını bul!", "warn");
+      return;
+    }
+    audio.playColdSpray();
+    showToast("Kanallar NaOCl ile irrige edildi — şimdi Gutta-Percha uygula.");
+    updateChecklist();
+    renderRightRail(true);
+  });
+  $("btn-gutta").addEventListener("click", () => {
+    audio.unlock();
+    const ok = mouth.cavity.applyGuttaPercha();
+    if (!ok) {
+      audio.playTap();
+      showToast("Önce K-File #25 ile en az bir kanal bulmalısın!", "warn");
+      return;
+    }
+    audio.playStamp(true);
+    showToast("Gutta-Percha ile kanallar kapatıldı! Üstünü Asit-Bond + Kompozit A2 + LED ile ört.");
+    updateChecklist();
+    renderRightRail(true);
+  });
+  $("btn-occ").addEventListener("click", () => {
+    audio.unlock();
+    if (st.compositeFilledPct < 45) {
+      audio.playTap();
+      showToast("Önce Kompozit A2 ile kaviteyi doldur (%45+).", "warn");
+      return;
+    }
+    mouth.cavity.applyOcclusionCheck();
+    activeTool = "fissure_bur";
+    toolMode = true;
+    updateModeButton();
+    audio.playTap();
+    showToast(
+      st.highSpotCleared
+        ? "Kapanış dengeli! Artık tedaviyi bitirebilirsin."
+        : "Mavi yükseklik işaretlendi! Seçili 💨 Aeratör ile nazikçe al.",
+      st.highSpotCleared ? "normal" : "warn"
+    );
+    updateMeters();
+    updateChecklist();
+    renderRightRail(true);
+  });
   $("btn-finish-case").addEventListener("click", finishCase);
+  $("btn-skip-tray").addEventListener("click", skipCase);
 }
 
 function updateMeters(): void {
@@ -539,25 +555,22 @@ function updateMeters(): void {
   const st = mouth.cavity.getStats();
   const cleanPct = Math.round(Math.max(0, 100 - st.cariesRemainingPct));
   const dangerCol = st.pulpExposed ? "#ff5b6e" : st.maxDepthPct > 68 ? "#ffb648" : "#38e09c";
+  const highAlert = st.occlusionChecked && !st.highSpotCleared
+    ? `<div class="meter high-spot-chip">🟦 Mavi Yüksekliği Aeratörle Al</div>`
+    : "";
+  const endoMeters = st.endoUsed || activeTool === "endo_kfile"
+    ? `<div class="meter">Kanal ${st.canalsFound}/${st.canalsTotal}</div>
+       <div class="meter">Apex: <span style="color:${Math.abs(st.apexDepthMm) < 0.25 ? "#38e09c" : "#ffb648"}">${st.apexDepthMm > 0 ? "+" : ""}${st.apexDepthMm} mm</span></div>`
+    : "";
 
-  if (activeCase.requiresEndo) {
-    $("meters").innerHTML = `
-      <div class="meter">Temizlik %${cleanPct}<div class="meter-bar"><span style="width:${cleanPct}%;background:#38e09c"></span></div></div>
-      <div class="meter">Kanallar ${st.canalsFound}/${st.canalsTotal}</div>
-      <div class="meter">Apex: <span style="color:${Math.abs(st.apexDepthMm) < 0.25 ? "#38e09c" : "#ffb648"}">${st.apexDepthMm > 0 ? "+" : ""}${st.apexDepthMm} mm</span></div>
-    `;
-  } else {
-    const highAlert = st.occlusionChecked && !st.highSpotCleared
-      ? `<div class="meter high-spot-chip">🟦 Mavi Yüksekliği Aeratörle Al</div>`
-      : "";
-    $("meters").innerHTML = `
-      <div class="meter">Temizlik %${cleanPct}<div class="meter-bar"><span style="width:${cleanPct}%;background:#38e09c"></span></div></div>
-      <div class="meter">Derinlik %${st.maxDepthPct}<div class="meter-bar"><span style="width:${st.maxDepthPct}%;background:${dangerCol}"></span></div></div>
-      <div class="meter">Dolgu %${Math.round(st.compositeFilledPct)}<div class="meter-bar"><span style="width:${st.compositeFilledPct}%"></span></div></div>
-      <div class="meter">Işık %${Math.round(st.curedPct)}<div class="meter-bar"><span style="width:${st.curedPct}%;background:#4a9cff"></span></div></div>
-      ${highAlert}
-    `;
-  }
+  $("meters").innerHTML = `
+    <div class="meter">Temizlik %${cleanPct}<div class="meter-bar"><span style="width:${cleanPct}%;background:#38e09c"></span></div></div>
+    <div class="meter">Derinlik %${st.maxDepthPct}<div class="meter-bar"><span style="width:${st.maxDepthPct}%;background:${dangerCol}"></span></div></div>
+    <div class="meter">Dolgu %${Math.round(st.compositeFilledPct)}<div class="meter-bar"><span style="width:${st.compositeFilledPct}%"></span></div></div>
+    <div class="meter">Işık %${Math.round(st.curedPct)}<div class="meter-bar"><span style="width:${st.curedPct}%;background:#4a9cff"></span></div></div>
+    ${endoMeters}
+    ${highAlert}
+  `;
 }
 
 function updateModeButton(): void {
@@ -609,6 +622,81 @@ function loadCase(idx: number): void {
   showToast(`Yeni hasta: ${activeCase.patientName} — Röntgeni büyüt ve muayene testlerini uygula.`);
 }
 
+function advanceOrReport(): void {
+  if (caseIdx + 1 < shiftCases.length) {
+    loadCase(caseIdx + 1);
+  } else {
+    showShiftReport();
+  }
+}
+
+function skipCase(): void {
+  if (!activeCase) return;
+  audio.stopAll();
+  audio.playTap();
+  shiftHistory.push({
+    patientName: activeCase.patientName,
+    toothLabel: activeCase.toothLabel,
+    fdi: activeCase.fdi,
+    grade: "SKIP",
+    score: 0,
+    skipped: true,
+    notes: ["Hasta tedavi edilmeden atlandı."],
+  });
+  combo = 0;
+  advanceOrReport();
+}
+
+function showShiftReport(): void {
+  audio.stopAll();
+  const completed = shiftHistory.filter((r) => !r.skipped);
+  const skippedCount = shiftHistory.length - completed.length;
+  const avg = shiftHistory.length > 0
+    ? Math.round(shiftHistory.reduce((acc, r) => acc + r.score, 0) / shiftHistory.length)
+    : 0;
+  let grade: LetterGrade = "F";
+  if (avg >= 90) grade = "S";
+  else if (avg >= 80) grade = "A";
+  else if (avg >= 66) grade = "B";
+  else if (avg >= 50) grade = "C";
+
+  const verdicts: Record<LetterGrade, string> = {
+    S: "Kusursuz nöbet! Asistanlık değil uzmanlık seviyesinde temiz protokol.",
+    A: "Çok güçlü klinik performans. Küçük detaylara dikkatle S damgası çok yakın!",
+    B: "İyi gidiyorsun. İzolasyon, irrigasyon ve kapanış kontrollerini aksatma.",
+    C: "Orta düzey nöbet. Röntgen okuma ve endodonti kapama adımlarını pekiştir.",
+    F: "Nöbet zor geçti — hastaları atlamadan ve dişi açık bırakmadan tekrar dene!",
+  };
+
+  const st = $("report-stamp");
+  st.textContent = grade;
+  st.className = `grade-stamp grade-${grade}`;
+  $("report-summary").innerHTML = `
+    <span class="stat-chip">Ort: <strong>${avg}/100</strong></span>
+    <span class="stat-chip">Toplam: <strong>${totalScore} p</strong></span>
+    <span class="stat-chip">Tamam: <strong>${completed.length}/${shiftHistory.length}</strong></span>
+    <span class="stat-chip">Atlanan: <strong>${skippedCount}</strong></span>
+    <span class="stat-chip combo">En İyi Seri: x${Math.max(1, maxCombo)}</span>
+  `;
+  $("report-verdict").textContent = verdicts[grade];
+  $("report-list").innerHTML = shiftHistory
+    .map(
+      (r) => `
+      <div class="report-row ${r.skipped ? "skipped" : ""}">
+        <span class="r-badge grade-${r.skipped ? "SKIP" : r.grade}">${r.skipped ? "ATLA" : r.grade}</span>
+        <div class="r-body">
+          <strong>${r.patientName} · FDI ${r.fdi}</strong>
+          <span>${r.notes[0] ?? ""}</span>
+        </div>
+        <span class="r-score">${r.skipped ? "0" : r.score} p</span>
+      </div>
+    `
+    )
+    .join("");
+  $("report-modal").classList.remove("hidden");
+  audio.playStamp(grade !== "F" && grade !== "C");
+}
+
 function finishCase(): void {
   if (!activeCase) return;
   audio.stopAll();
@@ -631,6 +719,9 @@ function finishCase(): void {
     canalsFound: st.canalsFound,
     canalsTotal: st.canalsTotal,
     apexHitAccuracy: st.apexHitAccuracy,
+    endoIrrigated: st.endoIrrigated,
+    endoObturated: st.endoObturated,
+    unnecessaryEndo: !c.requiresEndo && st.endoUsed,
     painEvents,
     elapsedSec,
     unnecessaryDrillingPct: st.unnecessaryDrillingPct,
@@ -639,8 +730,19 @@ function finishCase(): void {
   const ev = evaluateCase(c, metrics);
   if (ev.comboDelta > 0) combo += ev.comboDelta;
   else if (ev.comboDelta < 0) combo = 0;
+  if (combo > maxCombo) maxCombo = combo;
   const earned = Math.round(ev.score * (1 + Math.min(combo, 5) * 0.1));
   totalScore += earned;
+
+  shiftHistory.push({
+    patientName: c.patientName,
+    toothLabel: c.toothLabel,
+    fdi: c.fdi,
+    grade: ev.grade,
+    score: ev.score,
+    skipped: false,
+    notes: ev.notes,
+  });
 
   audio.playStamp(ev.grade !== "F" && ev.grade !== "C");
 
@@ -650,7 +752,7 @@ function finishCase(): void {
   $("grade-title").textContent = `${c.patientName} — Hoca Notu`;
   $("grade-score").textContent = `Puan: ${ev.score}/100 (+${earned} · Seri x${Math.max(1, combo)})`;
   $("grade-notes").innerHTML = ev.notes.map((n) => `<li>• ${n}</li>`).join("");
-  $("btn-next-case").textContent = caseIdx + 1 < shiftCases.length ? "Sıradaki Hasta →" : "Nöbet Özeti · Yeni Nöbet";
+  $("btn-next-case").textContent = caseIdx + 1 < shiftCases.length ? "Sıradaki Hasta →" : "📋 Nöbet Raporunu Gör →";
   $("grade-modal").classList.remove("hidden");
   updateTopBar();
 }
@@ -662,8 +764,11 @@ function startShift(daily: boolean): void {
   shiftCases = forceAhmet
     ? [createAhmetBasaranCase(), ...generateShift(false).filter((c) => c.patientName !== "Ahmet Başaran").slice(0, 4)]
     : generateShift(daily);
+  shiftHistory = [];
   combo = 0;
+  maxCombo = 0;
   totalScore = 0;
+  $("report-modal").classList.add("hidden");
   $("start-overlay").style.display = "none";
   $("hud").classList.remove("hidden");
   loadCase(0);
@@ -672,6 +777,8 @@ function startShift(daily: boolean): void {
 // Wire buttons
 $("btn-start-shift").addEventListener("click", () => startShift(false));
 $("btn-start-daily").addEventListener("click", () => startShift(true));
+$("btn-skip-top").addEventListener("click", skipCase);
+$("btn-restart-shift").addEventListener("click", () => startShift(false));
 $("btn-close-xray").addEventListener("click", () => $("xray-modal").classList.add("hidden"));
 $("btn-mute").addEventListener("click", () => {
   const m = !audio.isMuted();
@@ -691,12 +798,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-cam]").forEach((btn) => {
 });
 $("btn-next-case").addEventListener("click", () => {
   $("grade-modal").classList.add("hidden");
-  if (caseIdx + 1 < shiftCases.length) {
-    loadCase(caseIdx + 1);
-  } else {
-    showToast(`Nöbet bitti! Toplam skor: ${totalScore} p`, "normal");
-    startShift(false);
-  }
+  advanceOrReport();
 });
 
 // Touch-offset ergonomic surgical pointer interaction
@@ -765,7 +867,7 @@ function gameTick(): void {
         if (result.pulpJustExposed) {
           audio.playPainAlert();
           mouth.triggerPainWince();
-          showToast("⚠ PULPA PERFORASYONU! Sağdan hemen MTA Direkt Kuafaj uygula!", "danger");
+          showToast("⚠ PULPA AÇILDI! Duruma göre MTA Kuafaj veya Kanal Tedavisi seç.", "danger");
         }
         if (result.highSpotJustCleared) {
           audio.playStamp(true);

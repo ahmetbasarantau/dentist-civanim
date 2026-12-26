@@ -33,6 +33,7 @@ export class MouthScene {
   private mouthRoot = new THREE.Group();
   private upperJaw: THREE.Mesh | null = null;
   private lowerJaw: THREE.Mesh | null = null;
+  private lowerJawAhmet: THREE.Mesh | null = null;
   private lowerJawPivot = new THREE.Group();
   private lowerBaseRotX = 0;
   private rubberDamGroup = new THREE.Group();
@@ -277,6 +278,25 @@ export class MouthScene {
       this.lowerJawPivot.add(this.lowerJaw);
       this.buildRestingTongue(meta.tmjPivot);
       this.mouthRoot.add(this.lowerJawPivot);
+
+      // Load Ahmet Başaran's surgically extracted edentulous lower jaw (36 & 46 removed!)
+      try {
+        const ahmetGltf = await loader.loadAsync("./assets/models/lower_jaw_ahmet.glb");
+        ahmetGltf.scene.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const m = obj as THREE.Mesh;
+            m.material = scanMat;
+            m.castShadow = true;
+            m.receiveShadow = true;
+            m.position.set(0, 0, 0);
+            m.visible = false;
+            this.lowerJawAhmet = m;
+            this.lowerJawPivot.add(m);
+          }
+        });
+      } catch (err) {
+        console.warn("[DentistCivanim] Could not load lower_jaw_ahmet.glb:", err);
+      }
     }
 
     // Store shared rubber dam textures for per-case placement
@@ -339,25 +359,8 @@ export class MouthScene {
     this.lowerJawPivot.add(tongue);
   }
 
-  /** Warm soft-lit oral cavity interior + soft palate vault closing the raw upper palatal cut. */
+  /** Subtle warm intraoral fill light (dark clinic studio backdrop replaces artificial maroon spheres). */
   private buildOralBackdrop(): void {
-    const throat = new THREE.Mesh(
-      new THREE.SphereGeometry(4.4, 24, 18),
-      new THREE.MeshStandardMaterial({ color: 0x4b1920, roughness: 0.9, metalness: 0.0, side: THREE.BackSide })
-    );
-    throat.position.set(0, 0.05, -1.65);
-    throat.scale.set(1.18, 0.92, 0.88);
-    this.mouthRoot.add(throat);
-
-    // Subtle matte recessed soft palate vault (no glossy balloon highlight!)
-    const palate = new THREE.Mesh(
-      new THREE.SphereGeometry(2.15, 24, 16),
-      new THREE.MeshStandardMaterial({ color: 0x6c3037, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide })
-    );
-    palate.position.set(-0.18, 1.92, -1.78);
-    palate.scale.set(1.22, 0.56, 1.08);
-    this.mouthRoot.add(palate);
-
     const oralFill = new THREE.PointLight(0xffbfb8, 3.6, 9.5, 1.4);
     oralFill.position.set(0, 0.15, 0.8);
     this.mouthRoot.add(oralFill);
@@ -460,10 +463,16 @@ export class MouthScene {
     this.activeCase = c;
     if (!this.landmarksData) return;
 
+    // Restore any prior cavity recess BEFORE swapping jaw mesh
+    this.cavity.restoreHostJaw();
+    const isEdentulous = Boolean(c.missingLowerFirstMolars && this.lowerJawAhmet);
+    if (this.lowerJaw) this.lowerJaw.visible = !isEdentulous;
+    if (this.lowerJawAhmet) this.lowerJawAhmet.visible = isEdentulous;
+
     const lm = this.landmarksData.landmarks[c.toothFamily];
     this.activeLandmark = lm;
     const isUpper = lm.jaw === "UpperJaw";
-    this.activeJawMesh = isUpper ? this.upperJaw : this.lowerJaw;
+    this.activeJawMesh = isUpper ? this.upperJaw : (isEdentulous ? this.lowerJawAhmet : this.lowerJaw);
 
     if (this.activeJawMesh) {
       // Attach cavity patch directly inside the active jaw so it tracks any jaw motion!

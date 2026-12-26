@@ -137,6 +137,81 @@ const TEMPLATES: Template[] = [
   },
 ];
 
+const LAST_FIRST_KEY = "dentist_civanim_last_first";
+
+function buildCaseFrom(
+  id: string,
+  patientName: string,
+  age: number,
+  fam: ToothFamily,
+  tpl: Template,
+  isHtn: boolean,
+  extra?: Partial<Pick<DentalCase, "missingLowerFirstMolars" | "specialNote">>
+): DentalCase {
+  const tInfo = TOOTH_INFO[fam];
+  const radKey = `${fam}_${tpl.caseType}`;
+  const blackClass: DentalCase["blackClass"] =
+    tpl.diagnosis === "sound_monitor"
+      ? "— (Sağlam)"
+      : fam === "incisor_11"
+        ? tpl.caseType === "caries_dentin_moderate" || tpl.caseType === "caries_enamel_shallow"
+          ? "Black V"
+          : "Black III"
+        : tpl.blackClass;
+
+  return {
+    id,
+    patientName,
+    age,
+    toothFamily: fam,
+    fdi: tInfo.fdi,
+    toothLabel: tInfo.label,
+    caseType: tpl.caseType,
+    blackClass,
+    chiefComplaint: tpl.complaint,
+    systemicAlert: isHtn ? "Kontrolsüz Hipertansiyon (178/104 mmHg)" : null,
+    requiresPlainAnesthetic: isHtn,
+    requiresIANB: tInfo.ianb && tpl.diagnosis !== "sound_monitor",
+    isTrap: isHtn || !!tpl.trap,
+    trapHint: isHtn
+      ? "Adrenalinli anestezik hipertansiyon krizini tetikler — adrenalinsiz seç!"
+      : tpl.trap ?? null,
+    correctDiagnosis: tpl.diagnosis,
+    requiresEndo: tpl.requiresEndo,
+    radiographPath: `./assets/radiographs/${radKey}.webp`,
+    cariesDepthFraction: tpl.depth,
+    hasPeriapicalLesion: tpl.hasPA,
+    coldResponse: tpl.cold,
+    percussionResponse: tpl.perc,
+    explorerFinding: tpl.explorer,
+    canalNames: tInfo.canals,
+    targetTimeSec: tpl.diagnosis === "sound_monitor" ? 45 : tpl.requiresEndo ? 120 : 95,
+    missingLowerFirstMolars: extra?.missingLowerFirstMolars ?? false,
+    specialNote: extra?.specialNote ?? null,
+  };
+}
+
+/** Special VIP patient: Ahmet Başaran — both lower 1st molars (36 & 46) extracted with flat gingiva! */
+export function createAhmetBasaranCase(seed?: number): DentalCase {
+  const s = seed ?? (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  const rng = mulberry32(s);
+  const fam: ToothFamily = rng() < 0.5 ? "premolar_14" : "incisor_11";
+  const tplIdx = [0, 1, 2][Math.floor(rng() * 3)];
+  const tpl = TEMPLATES[tplIdx];
+  return buildCaseFrom(
+    `vip_ahmet_${s}`,
+    "Ahmet Başaran",
+    24,
+    fam,
+    tpl,
+    false,
+    {
+      missingLowerFirstMolars: true,
+      specialNote: "Alt 36 & 46 çekilmiş (düz dişeti boşluğu)",
+    }
+  );
+}
+
 export function generateShift(daily = false, seedOverride?: number): DentalCase[] {
   const seed =
     seedOverride ??
@@ -173,47 +248,53 @@ export function generateShift(daily = false, seedOverride?: number): DentalCase[
   for (let i = 0; i < 5; i++) {
     const fam = toothPool[i];
     const tpl = TEMPLATES[tplPool[i]];
-    const tInfo = TOOTH_INFO[fam];
-    const isHtn = htnSlots.has(i);
-    const radKey = `${fam}_${tpl.caseType}`;
-    const blackClass: DentalCase["blackClass"] =
-      tpl.diagnosis === "sound_monitor"
-        ? "— (Sağlam)"
-        : fam === "incisor_11"
-          ? tpl.caseType === "caries_dentin_moderate" || tpl.caseType === "caries_enamel_shallow"
-            ? "Black V"
-            : "Black III"
-          : tpl.blackClass;
-
-    cases.push({
-      id: `case_${seed}_${i + 1}`,
-      patientName: namePool[i],
-      age: 19 + Math.floor(rng() * 44),
-      toothFamily: fam,
-      fdi: tInfo.fdi,
-      toothLabel: tInfo.label,
-      caseType: tpl.caseType,
-      blackClass,
-      chiefComplaint: tpl.complaint,
-      systemicAlert: isHtn ? "Kontrolsüz Hipertansiyon (178/104 mmHg)" : null,
-      requiresPlainAnesthetic: isHtn,
-      requiresIANB: tInfo.ianb && tpl.diagnosis !== "sound_monitor",
-      isTrap: isHtn || !!tpl.trap,
-      trapHint: isHtn
-        ? "Adrenalinli anestezik hipertansiyon krizini tetikler — adrenalinsiz seç!"
-        : tpl.trap ?? null,
-      correctDiagnosis: tpl.diagnosis,
-      requiresEndo: tpl.requiresEndo,
-      radiographPath: `./assets/radiographs/${radKey}.webp`,
-      cariesDepthFraction: tpl.depth,
-      hasPeriapicalLesion: tpl.hasPA,
-      coldResponse: tpl.cold,
-      percussionResponse: tpl.perc,
-      explorerFinding: tpl.explorer,
-      canalNames: tInfo.canals,
-      targetTimeSec: tpl.diagnosis === "sound_monitor" ? 45 : tpl.requiresEndo ? 120 : 95,
-    });
+    cases.push(
+      buildCaseFrom(
+        `case_${seed}_${i + 1}`,
+        namePool[i],
+        19 + Math.floor(rng() * 44),
+        fam,
+        tpl,
+        htnSlots.has(i)
+      )
+    );
   }
+
+  // 50% chance to include special patient Ahmet Başaran in one non-molar_46 slot
+  if (!daily && rng() < 0.5) {
+    const upperSlots = cases
+      .map((c, i) => (c.toothFamily !== "molar_46" ? i : -1))
+      .filter((i) => i >= 0);
+    if (upperSlots.length > 0) {
+      const slot = upperSlots[Math.floor(rng() * upperSlots.length)];
+      cases[slot] = createAhmetBasaranCase(seed + 77);
+    }
+  }
+
+  // Guarantee NO back-to-back repeat of Patient 1 tooth or name on normal starts!
+  if (!daily && seedOverride === undefined) {
+    try {
+      const prev = localStorage.getItem(LAST_FIRST_KEY);
+      if (prev) {
+        const [prevTooth, prevName] = prev.split("|");
+        if (cases[0].toothFamily === prevTooth || cases[0].patientName === prevName) {
+          let swapIdx = cases.findIndex(
+            (c, i) => i > 0 && c.toothFamily !== prevTooth && c.patientName !== prevName
+          );
+          if (swapIdx < 0) {
+            swapIdx = cases.findIndex((c, i) => i > 0 && c.toothFamily !== prevTooth);
+          }
+          if (swapIdx > 0) {
+            [cases[0], cases[swapIdx]] = [cases[swapIdx], cases[0]];
+          }
+        }
+      }
+      localStorage.setItem(LAST_FIRST_KEY, `${cases[0].toothFamily}|${cases[0].patientName}`);
+    } catch {
+      // Ignore storage errors in restricted/private environments
+    }
+  }
+
   return cases;
 }
 

@@ -94,6 +94,8 @@ export interface DentalCase {
   explorerFinding: string;
   canalNames: string[];
   targetTimeSec: number;
+  missingLowerFirstMolars?: boolean;
+  specialNote?: string | null;
 }
 
 export interface CaseMetrics {

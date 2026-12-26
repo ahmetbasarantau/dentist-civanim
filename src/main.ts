@@ -1,6 +1,6 @@
 import "./styles/main.css";
 import { ClinicAudio } from "./audio/ClinicAudio";
-import { evaluateCase, generateShift, todaySeed } from "./cases/CaseGenerator";
+import { createAhmetBasaranCase, evaluateCase, generateShift, todaySeed } from "./cases/CaseGenerator";
 import { MouthScene } from "./scene/MouthScene";
 import {
   AnesthesiaSolution,
@@ -242,6 +242,7 @@ function renderLeftRail(): void {
       <h3 class="patient-name">${c.patientName}, ${c.age}</h3>
       <div class="patient-meta">${c.toothLabel} · ${c.blackClass}</div>
       <p class="complaint">"${c.chiefComplaint}"</p>
+      ${c.specialNote ? `<div class="special-badge">🦷 ${c.specialNote}</div>` : ""}
       ${c.systemicAlert ? `<div class="alert-badge">⚠ ${c.systemicAlert}</div>` : ""}
     </div>
     <button type="button" id="xray-thumb" class="xray-box" title="Büyütmek için dokun" aria-label="Periapikal röntgeni büyüt">
@@ -657,7 +658,10 @@ function finishCase(): void {
 function startShift(daily: boolean): void {
   audio.unlock();
   audio.playTap();
-  shiftCases = generateShift(daily);
+  const forceAhmet = !daily && new URLSearchParams(window.location.search).get("patient") === "ahmet";
+  shiftCases = forceAhmet
+    ? [createAhmetBasaranCase(), ...generateShift(false).filter((c) => c.patientName !== "Ahmet Başaran").slice(0, 4)]
+    : generateShift(daily);
   combo = 0;
   totalScore = 0;
   $("start-overlay").style.display = "none";

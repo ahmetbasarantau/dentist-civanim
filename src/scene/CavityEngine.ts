@@ -138,6 +138,17 @@ export class CavityEngine {
     this.lastStrokeUV = null;
   }
 
+  public restoreHostJaw(): void {
+    if (this.hostJaw && this.hostOriginalPos) {
+      const prevAttr = this.hostJaw.geometry.attributes.position as THREE.BufferAttribute;
+      (prevAttr.array as Float32Array).set(this.hostOriginalPos);
+      prevAttr.needsUpdate = true;
+    }
+    this.hostJaw = null;
+    this.hostOriginalPos = null;
+    this.seatVerts = [];
+  }
+
   /**
    * Project the 64x64 patch tightly onto the real optical scan jaw mesh around the active landmark.
    */
@@ -184,11 +195,7 @@ export class CavityEngine {
 
     // Restore previous host jaw vertices before configuring a new tooth/case
     // (original GLB normals are preserved untouched, eliminating dark steep-normal rim cliffs)
-    if (this.hostJaw && this.hostOriginalPos) {
-      const prevAttr = this.hostJaw.geometry.attributes.position as THREE.BufferAttribute;
-      (prevAttr.array as Float32Array).set(this.hostOriginalPos);
-      prevAttr.needsUpdate = true;
-    }
+    this.restoreHostJaw();
     this.hostJaw = targetJaw;
     const jawPosAttr = targetJaw.geometry.attributes.position as THREE.BufferAttribute;
     this.hostOriginalPos = new Float32Array(jawPosAttr.array as Float32Array);

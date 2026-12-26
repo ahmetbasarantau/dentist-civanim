@@ -447,6 +447,8 @@ function updateModeButton(): void {
     b.className = "mode-toggle orbit";
     b.textContent = "🎥 Kamera Modu";
     mouth.controls.enabled = true;
+    mouth.cavity.resetStroke();
+    mouth.setCutting(false);
     mouth.hideTool();
     audio.stopAll();
   }
@@ -583,6 +585,8 @@ dom.addEventListener("pointerdown", (e) => {
   if (e.button === 2) return;
   audio.unlock();
   pointerDown = true;
+  mouth.setCutting(true);
+  mouth.cavity.resetStroke();
   pointerIsTouch = e.pointerType === "touch";
   pointerX = e.clientX;
   pointerY = e.clientY - (pointerIsTouch ? 48 : 0);
@@ -600,12 +604,16 @@ window.addEventListener("pointermove", (e) => {
   reticle.style.top = `${pointerY}px`;
 });
 
-window.addEventListener("pointerup", () => {
+const endPointerStroke = () => {
   pointerDown = false;
+  mouth.cavity.resetStroke();
+  mouth.setCutting(false);
   reticle.style.display = "none";
   mouth.hideTool();
   audio.stopAll();
-});
+};
+window.addEventListener("pointerup", endPointerStroke);
+window.addEventListener("pointercancel", endPointerStroke);
 
 // Game loop for active tool sculpting, timers, audio feedback
 function gameTick(): void {

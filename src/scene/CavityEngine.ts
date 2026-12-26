@@ -17,9 +17,10 @@ export interface CavityTickResult {
 
 /**
  * Real 3D Conformal Sculptable Cavity Engine.
- * Projects a high-density 48x48 vertex patch directly onto the real optical scan crown surface.
- * Drilling physically displaces vertices inward along the crown normal and recomputes normals
- * in real time, while a dynamic 5-layer PBR texture blends:
+ * Projects a high-density 64x64 vertex patch directly onto the real optical scan crown surface.
+ * Drilling physically displaces vertices inward along a single unified crown drillNormal
+ * (eliminating folded/spiky triangles) and recomputes normals every frame in real time,
+ * while a dynamic 5-layer PBR texture blends:
  *   Wet Enamel -> Dark Infected Caries (magenta with Dye) -> Amber Affected Dentin
  *   -> Creamy Sound Dentin -> Pulpal Pink Blush / Bleeding Exposure -> Composite A2 Refill.
  */
@@ -27,14 +28,15 @@ export class CavityEngine {
   public readonly group = new THREE.Group();
   public mesh: THREE.Mesh;
 
-  private readonly gridN = 48;
+  private readonly gridN = 64;
   private readonly texSz = 256;
   private readonly patchRadius = 0.52; // ~5.2 mm working zone on crown
   private readonly maxDepth = 0.36; // ~3.6 mm physical 3D cavity depth
 
   private basePositions: Float32Array;
-  private baseNormals: Float32Array;
+  private drillNormal = new THREE.Vector3(0, 1, 0);
   private depth: Float32Array; // 0..1 physical depth carved
+  private depthScratch: Float32Array; // reusable buffer for 1-pass Laplacian relaxation
   private origCarieDepth: Float32Array; // target caries depth profile (0..1)
   private cariesLeft: Float32Array; // remaining infected caries (0..1)
   private affectedLeft: Float32Array; // remaining affected dentin (0..1)
@@ -43,6 +45,8 @@ export class CavityEngine {
   private bondAmt: Float32Array;
   private cureAmt: Float32Array;
   private highSpot: Float32Array;
+
+  private lastStrokeUV: { u: number; v: number } | null = null;
 
   private albedoCanvas: HTMLCanvasElement;
   private albedoCtx: CanvasRenderingContext2D;
@@ -68,14 +72,14 @@ export class CavityEngine {
   private unnecessaryAccum = 0;
   private hostJaw: THREE.Mesh | null = null;
   private hostOriginalPos: Float32Array | null = null;
-  private lastUpdateTick = 0;
+  private lastTexTick = 0;
 
   constructor() {
     const N = this.gridN;
     const total = N * N;
     this.basePositions = new Float32Array(total * 3);
-    this.baseNormals = new Float32Array(total * 3);
     this.depth = new Float32Array(total);
+    this.depthScratch = new Float32Array(total);
     this.origCarieDepth = new Float32Array(total);
     this.cariesLeft = new Float32Array(total);
     this.affectedLeft = new Float32Array(total);
@@ -122,8 +126,16 @@ export class CavityEngine {
     this.group.add(this.mesh);
   }
 
+  public getDrillNormal(): THREE.Vector3 {
+    return this.drillNormal.clone();
+  }
+
+  public resetStroke(): void {
+    this.lastStrokeUV = null;
+  }
+
   /**
-   * Project the 48x48 patch tightly onto the real optical scan jaw mesh around the active landmark.
+   * Project the 64x64 patch tightly onto the real optical scan jaw mesh around the active landmark.
    */
   public configureForCase(
     c: DentalCase,
@@ -142,6 +154,8 @@ export class CavityEngine {
     this.bestApexAcc = 0;
     this.soundRemovedAccum = 0;
     this.unnecessaryAccum = 0;
+    this.drillNormal.copy(normalLocal).normalize();
+    this.resetStroke();
 
     // Clear old canal markers
     for (const o of this.canalOrifices) {
@@ -173,46 +187,13 @@ export class CavityEngine {
     const jawPosAttr = targetJaw.geometry.attributes.position as THREE.BufferAttribute;
     this.hostOriginalPos = new Float32Array(jawPosAttr.array as Float32Array);
 
-    // Recess host jaw vertices directly beneath the active caries patch so the 48x48
-    // sculptable cavity patch can carve DEEP in true 3D with ZERO white enamel poking through!
-    if (c.cariesDepthFraction > 0.05) {
-      const seatR = this.patchRadius * 0.80;
-      const vTmp = new THREE.Vector3();
-      let modified = false;
-      for (let i = 0; i < jawPosAttr.count; i++) {
-        vTmp.fromBufferAttribute(jawPosAttr, i).sub(centerLocal);
-        const alongN = vTmp.dot(normalLocal);
-        if (Math.abs(alongN) > 0.55) continue;
-        const projT = vTmp.dot(tangentLocal);
-        const projB = vTmp.dot(bitangentLocal);
-        const r = Math.hypot(projT, projB);
-        if (r < seatR) {
-          const w = Math.pow(1.0 - r / seatR, 0.65);
-          jawPosAttr.setXYZ(
-            i,
-            jawPosAttr.getX(i) - normalLocal.x * 0.42 * w,
-            jawPosAttr.getY(i) - normalLocal.y * 0.42 * w,
-            jawPosAttr.getZ(i) - normalLocal.z * 0.42 * w
-          );
-          modified = true;
-        }
-      }
-      if (modified) {
-        jawPosAttr.needsUpdate = true;
-        targetJaw.geometry.computeVertexNormals();
-      }
-    }
-
-    // Raycast each grid vertex back onto ORIGINAL (un-recessed) targetJaw positions
-    const origBackup = new Float32Array(jawPosAttr.array as Float32Array);
-    (jawPosAttr.array as Float32Array).set(this.hostOriginalPos);
-    jawPosAttr.needsUpdate = true;
+    // Raycast each grid vertex onto ORIGINAL (un-recessed) targetJaw positions
     targetJaw.updateMatrixWorld(true);
     const invJaw = targetJaw.matrixWorld.clone().invert();
     const raycaster = new THREE.Raycaster();
     raycaster.near = 0.01;
     raycaster.far = 2.0;
-    const nWorld = normalLocal.clone().transformDirection(targetJaw.matrixWorld).normalize();
+    const nWorld = this.drillNormal.clone().transformDirection(targetJaw.matrixWorld).normalize();
     const tWorld = tangentLocal.clone().transformDirection(targetJaw.matrixWorld).normalize();
     const bWorld = bitangentLocal.clone().transformDirection(targetJaw.matrixWorld).normalize();
     const cWorld = centerLocal.clone().applyMatrix4(targetJaw.matrixWorld);
@@ -235,30 +216,18 @@ export class CavityEngine {
         const hits = raycaster.intersectObject(targetJaw, false);
 
         let localPt: THREE.Vector3;
-        let localN: THREE.Vector3;
         if (hits.length > 0) {
           localPt = hits[0].point.clone().applyMatrix4(invJaw);
-          localN = hits[0].face
-            ? hits[0].face.normal.clone().normalize()
-            : normalLocal.clone();
-          // Ensure normal points outward
-          if (localN.dot(normalLocal) < 0) localN.negate();
         } else {
           localPt = centerLocal.clone().addScaledVector(tangentLocal, lx).addScaledVector(bitangentLocal, ly);
-          localN = normalLocal.clone();
         }
 
-        // Lift slightly so uncarved feathered patch never z-fights real optical fissure ridges
-        localPt.addScaledVector(localN, 0.028);
+        // Lift slightly along the unified crown normal so uncarved patch never z-fights fissure ridges
+        localPt.addScaledVector(this.drillNormal, 0.022);
 
         this.basePositions[idx * 3] = localPt.x;
         this.basePositions[idx * 3 + 1] = localPt.y;
         this.basePositions[idx * 3 + 2] = localPt.z;
-        this.baseNormals[idx * 3] = localN.x;
-        this.baseNormals[idx * 3 + 1] = localN.y;
-        this.baseNormals[idx * 3 + 2] = localN.z;
-
-        posAttr.setXYZ(idx, localPt.x, localPt.y, localPt.z);
 
         // Build organic caries lesion profile matching case radiograph depth!
         if (c.cariesDepthFraction > 0.05) {
@@ -282,9 +251,64 @@ export class CavityEngine {
       }
     }
 
-    // Re-apply the recessed seat so true 3D cavity floor is never occluded by host tooth!
-    (jawPosAttr.array as Float32Array).set(origBackup);
-    jawPosAttr.needsUpdate = true;
+    // 2 passes of gentle 4-neighbor Laplacian relaxation on interior basePositions
+    // to eliminate single-triangle scan jaggies while hugging the real crown contour
+    const smoothTmp = new Float32Array(this.basePositions.length);
+    for (let pass = 0; pass < 2; pass++) {
+      smoothTmp.set(this.basePositions);
+      for (let iy = 1; iy < N - 1; iy++) {
+        for (let ix = 1; ix < N - 1; ix++) {
+          const i3 = (iy * N + ix) * 3;
+          const l3 = (iy * N + (ix - 1)) * 3;
+          const r3 = (iy * N + (ix + 1)) * 3;
+          const u3 = ((iy - 1) * N + ix) * 3;
+          const d3 = ((iy + 1) * N + ix) * 3;
+          for (let k = 0; k < 3; k++) {
+            const avg = (smoothTmp[l3 + k] + smoothTmp[r3 + k] + smoothTmp[u3 + k] + smoothTmp[d3 + k]) * 0.25;
+            this.basePositions[i3 + k] = smoothTmp[i3 + k] * 0.55 + avg * 0.45;
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < total; i++) {
+      posAttr.setXYZ(i, this.basePositions[i * 3], this.basePositions[i * 3 + 1], this.basePositions[i * 3 + 2]);
+    }
+
+    // Recess host jaw vertices beneath the active caries patch with a wide flat plateau
+    // and smooth cosine falloff so the 64x64 cavity patch carves DEEP with ZERO white breakthrough!
+    if (c.cariesDepthFraction > 0.05) {
+      const seatR = this.patchRadius * 0.94;
+      const plateauR = 0.72 * seatR;
+      const vTmp = new THREE.Vector3();
+      let modified = false;
+      for (let i = 0; i < jawPosAttr.count; i++) {
+        vTmp.fromBufferAttribute(jawPosAttr, i).sub(centerLocal);
+        const alongN = vTmp.dot(this.drillNormal);
+        if (Math.abs(alongN) > 0.55) continue;
+        const projT = vTmp.dot(tangentLocal);
+        const projB = vTmp.dot(bitangentLocal);
+        const r = Math.hypot(projT, projB);
+        if (r < seatR) {
+          let w = 1.0;
+          if (r >= plateauR) {
+            const t = (r - plateauR) / (seatR - plateauR);
+            w = (1.0 + Math.cos(Math.PI * t)) * 0.5;
+          }
+          jawPosAttr.setXYZ(
+            i,
+            jawPosAttr.getX(i) - this.drillNormal.x * 0.54 * w,
+            jawPosAttr.getY(i) - this.drillNormal.y * 0.54 * w,
+            jawPosAttr.getZ(i) - this.drillNormal.z * 0.54 * w
+          );
+          modified = true;
+        }
+      }
+      if (modified) {
+        jawPosAttr.needsUpdate = true;
+        targetJaw.geometry.computeVertexNormals();
+      }
+    }
 
     // Create high-spot zones for articulating paper check (restorative)
     for (let i = 0; i < total; i++) {
@@ -401,98 +425,147 @@ export class CavityEngine {
     let touchCount = 0;
     let maxD = 0;
 
-    for (let iy = 0; iy < N; iy++) {
-      const py = iy / (N - 1);
-      const dy = py - v;
-      if (Math.abs(dy) > rad) continue;
-      for (let ix = 0; ix < N; ix++) {
-        const px = ix / (N - 1);
-        const dx = px - u;
-        if (Math.abs(dx) > rad) continue;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > rad) continue;
+    // Continuous stroke interpolation from lastStrokeUV -> (u, v) for silky-smooth drags
+    const startU = this.lastStrokeUV ? this.lastStrokeUV.u : u;
+    const startV = this.lastStrokeUV ? this.lastStrokeUV.v : v;
+    const segLen = Math.hypot(u - startU, v - startV);
+    const steps = Math.max(1, Math.min(24, Math.ceil(segLen / 0.018)));
+    const stepDt = dt / steps;
+    this.lastStrokeUV = { u, v };
 
-        const w = Math.pow(1.0 - dist / rad, 1.35);
-        const idx = iy * N + ix;
-        touched = true;
-        touchCount++;
+    // Track modified brush bounds for gentle Laplacian smoothing
+    let minIx = N - 1;
+    let maxIx = 0;
+    let minIy = N - 1;
+    let maxIy = 0;
 
-        if (isDrill) {
-          const isFissure = tool === "fissure_bur";
-          const hadCaries = this.cariesLeft[idx] > 0.05 || this.affectedLeft[idx] > 0.05;
-          // Fissure bur cuts hard enamel fast & aggressively; round bur gently clears soft caries
-          const rate = hadCaries
-            ? isFissure
-              ? 0.68
-              : 0.48
-            : isFissure
-              ? 0.36
-              : 0.10;
-          const dStep = rate * w * dt;
-          const prevD = this.depth[idx];
-          this.depth[idx] = Math.min(1.0, prevD + dStep);
-          this.compFill[idx] = Math.max(0, this.compFill[idx] - dStep * 2.0);
-          if (hadCaries) {
-            res.inCaries = true;
-            this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.4);
-            this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.45);
-          } else {
-            res.inSound = true;
-            if (this.activeCase.cariesDepthFraction < 0.05) {
-              this.unnecessaryAccum += dStep;
+    for (let s = 1; s <= steps; s++) {
+      const tSeg = s / steps;
+      const su = startU + (u - startU) * tSeg;
+      const sv = startV + (v - startV) * tSeg;
+
+      for (let iy = 0; iy < N; iy++) {
+        const py = iy / (N - 1);
+        const dy = py - sv;
+        if (Math.abs(dy) > rad) continue;
+        for (let ix = 0; ix < N; ix++) {
+          const px = ix / (N - 1);
+          const dx = px - su;
+          if (Math.abs(dx) > rad) continue;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist > rad) continue;
+
+          const normR = dist / rad;
+          // Smooth Gaussian brush kernel tapered smoothly to 0 at brush edge
+          const w = Math.exp(-2.6 * normR * normR) * (1.0 - this.smoothstep(0.75, 1.0, normR));
+          if (w <= 0.002) continue;
+
+          const idx = iy * N + ix;
+          touched = true;
+          touchCount++;
+          if (ix < minIx) minIx = ix;
+          if (ix > maxIx) maxIx = ix;
+          if (iy < minIy) minIy = iy;
+          if (iy > maxIy) maxIy = iy;
+
+          if (isDrill) {
+            const isFissure = tool === "fissure_bur";
+            const hadCaries = this.cariesLeft[idx] > 0.05 || this.affectedLeft[idx] > 0.05;
+            // Fissure bur cuts hard enamel fast & aggressively; round bur gently clears soft caries
+            const rate = hadCaries
+              ? isFissure
+                ? 0.68
+                : 0.48
+              : isFissure
+                ? 0.36
+                : 0.10;
+            const dStep = rate * w * stepDt;
+            const prevD = this.depth[idx];
+            this.depth[idx] = Math.min(1.0, prevD + dStep);
+            this.compFill[idx] = Math.max(0, this.compFill[idx] - dStep * 2.0);
+            if (hadCaries) {
+              res.inCaries = true;
+              this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.4);
+              this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.45);
             } else {
-              this.soundRemovedAccum += dStep;
+              res.inSound = true;
+              if (this.activeCase.cariesDepthFraction < 0.05) {
+                this.unnecessaryAccum += dStep;
+              } else {
+                this.soundRemovedAccum += dStep;
+              }
             }
-          }
-          // Pulp exposure threshold
-          if (this.depth[idx] > 0.87 && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
-            this.pulpExposed = true;
-            res.pulpJustExposed = true;
-          }
-          avgDepth += this.depth[idx];
-          if (this.depth[idx] > maxD) maxD = this.depth[idx];
-          this.geomDirty = true;
-          this.texDirty = true;
-        } else if (tool === "caries_dye") {
-          if (!this.dyeApplied) {
-            this.dyeApplied = true;
-            this.texDirty = true;
-          }
-        } else if (tool === "etch_bond") {
-          this.etchAmt[idx] = Math.min(1.0, this.etchAmt[idx] + w * dt * 2.2);
-          this.bondAmt[idx] = Math.min(1.0, this.bondAmt[idx] + w * dt * 1.8);
-          this.texDirty = true;
-        } else if (tool === "composite") {
-          if (this.depth[idx] > 0.04) {
-            this.compFill[idx] = Math.min(1.0, this.compFill[idx] + w * dt * 1.55);
+            // Pulp exposure threshold
+            if (this.depth[idx] > 0.87 && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
+              this.pulpExposed = true;
+              res.pulpJustExposed = true;
+            }
+            avgDepth += this.depth[idx];
+            if (this.depth[idx] > maxD) maxD = this.depth[idx];
             this.geomDirty = true;
             this.texDirty = true;
-          }
-        } else if (tool === "curing_light") {
-          if (this.compFill[idx] > 0.05) {
-            this.cureAmt[idx] = Math.min(1.0, this.cureAmt[idx] + w * dt * 1.15);
+          } else if (tool === "caries_dye") {
+            if (!this.dyeApplied) {
+              this.dyeApplied = true;
+              this.texDirty = true;
+            }
+          } else if (tool === "etch_bond") {
+            this.etchAmt[idx] = Math.min(1.0, this.etchAmt[idx] + w * stepDt * 2.2);
+            this.bondAmt[idx] = Math.min(1.0, this.bondAmt[idx] + w * stepDt * 1.8);
             this.texDirty = true;
-          }
-        } else if (tool === "articulating_paper") {
-          this.occlusionChecked = true;
-          if (this.highSpot[idx] > 0.1) {
-            this.highSpot[idx] = Math.max(0, this.highSpot[idx] - w * dt * 2.0);
-          }
-          this.texDirty = true;
-        } else if (tool === "endo_kfile" && this.activeCase.requiresEndo) {
-          this.apexDepth = Math.min(1.0, this.apexDepth + dt * 0.16);
-          const distFromIdeal = Math.abs(this.apexDepth - 0.88);
-          res.apexRatio = Math.min(1.0, distFromIdeal * 2.0);
-          this.bestApexAcc = Math.max(this.bestApexAcc, Math.max(0, 1.0 - distFromIdeal * 2.8));
-          // Check canal discovery
-          for (const o of this.canalOrifices) {
-            if (!o.found && Math.hypot(u - o.u, v - o.v) < 0.14) {
-              o.found = true;
-              (o.marker.material as THREE.MeshStandardMaterial).emissive.setHex(0x28d6a8);
-              (o.marker.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;
-              res.canalJustFound = o.name;
+          } else if (tool === "composite") {
+            if (this.depth[idx] > 0.04) {
+              this.compFill[idx] = Math.min(1.0, this.compFill[idx] + w * stepDt * 1.55);
+              this.geomDirty = true;
+              this.texDirty = true;
+            }
+          } else if (tool === "curing_light") {
+            if (this.compFill[idx] > 0.05) {
+              this.cureAmt[idx] = Math.min(1.0, this.cureAmt[idx] + w * stepDt * 1.15);
+              this.texDirty = true;
+            }
+          } else if (tool === "articulating_paper") {
+            this.occlusionChecked = true;
+            if (this.highSpot[idx] > 0.1) {
+              this.highSpot[idx] = Math.max(0, this.highSpot[idx] - w * stepDt * 2.0);
+            }
+            this.texDirty = true;
+          } else if (tool === "endo_kfile" && this.activeCase.requiresEndo) {
+            this.apexDepth = Math.min(1.0, this.apexDepth + stepDt * 0.16);
+            const distFromIdeal = Math.abs(this.apexDepth - 0.88);
+            res.apexRatio = Math.min(1.0, distFromIdeal * 2.0);
+            this.bestApexAcc = Math.max(this.bestApexAcc, Math.max(0, 1.0 - distFromIdeal * 2.8));
+            // Check canal discovery
+            for (const o of this.canalOrifices) {
+              if (!o.found && Math.hypot(su - o.u, sv - o.v) < 0.14) {
+                o.found = true;
+                (o.marker.material as THREE.MeshStandardMaterial).emissive.setHex(0x28d6a8);
+                (o.marker.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;
+                res.canalJustFound = o.name;
+              }
             }
           }
+        }
+      }
+    }
+
+    // Gentle 1-pass Laplacian relaxation (0.18 blend) inside the brushed zone for velvety cavity walls
+    if (isDrill && touched) {
+      const x0 = Math.max(1, minIx - 1);
+      const x1 = Math.min(N - 2, maxIx + 1);
+      const y0 = Math.max(1, minIy - 1);
+      const y1 = Math.min(N - 2, maxIy + 1);
+      this.depthScratch.set(this.depth);
+      for (let iy = y0; iy <= y1; iy++) {
+        for (let ix = x0; ix <= x1; ix++) {
+          const idx = iy * N + ix;
+          const avg =
+            (this.depthScratch[idx - 1] +
+              this.depthScratch[idx + 1] +
+              this.depthScratch[idx - N] +
+              this.depthScratch[idx + N]) *
+            0.25;
+          this.depth[idx] = this.depthScratch[idx] * 0.82 + avg * 0.18;
         }
       }
     }
@@ -525,21 +598,21 @@ export class CavityEngine {
   }
 
   public syncToGPU(force = false): void {
-    const now = performance.now();
-    if (!force && now - this.lastUpdateTick < 32) return;
-    this.lastUpdateTick = now;
-
+    // Flush sculpted 3D geometry EVERY frame (0ms latency for instant carving feel)
     if (this.geomDirty) {
       const N = this.gridN;
+      const nx = this.drillNormal.x;
+      const ny = this.drillNormal.y;
+      const nz = this.drillNormal.z;
       const posAttr = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < N * N; i++) {
         const effD = Math.max(0, this.depth[i] * (1.0 - this.compFill[i] * 0.92));
         const shift = -effD * this.maxDepth;
         posAttr.setXYZ(
           i,
-          this.basePositions[i * 3] + this.baseNormals[i * 3] * shift,
-          this.basePositions[i * 3 + 1] + this.baseNormals[i * 3 + 1] * shift,
-          this.basePositions[i * 3 + 2] + this.baseNormals[i * 3 + 2] * shift
+          this.basePositions[i * 3] + nx * shift,
+          this.basePositions[i * 3 + 1] + ny * shift,
+          this.basePositions[i * 3 + 2] + nz * shift
         );
       }
       posAttr.needsUpdate = true;
@@ -554,14 +627,14 @@ export class CavityEngine {
         const idx = iy * N + ix;
         o.marker.visible = this.depth[idx] > 0.42;
         o.marker.position.set(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
-        o.marker.position.addScaledVector(
-          new THREE.Vector3(this.baseNormals[idx * 3], this.baseNormals[idx * 3 + 1], this.baseNormals[idx * 3 + 2]),
-          0.025
-        );
+        o.marker.position.addScaledVector(this.drillNormal, 0.025);
       }
     }
 
-    if (this.texDirty) {
+    // Throttle 256px canvas texture rebuild/upload to ~28ms for smooth GPU framerate
+    const now = performance.now();
+    if (this.texDirty && (force || now - this.lastTexTick >= 28)) {
+      this.lastTexTick = now;
       this.rebuildTextures();
       this.texDirty = false;
     }
@@ -579,6 +652,24 @@ export class CavityEngine {
     const a = arr[i00] * (1 - tx) + arr[i00 + 1] * tx;
     const b = arr[i00 + N] * (1 - tx) + arr[i00 + N + 1] * tx;
     return a * (1 - ty) + b * ty;
+  }
+
+  private valueNoise2D(x: number, y: number): number {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const h = (px: number, py: number) => {
+      const s = Math.sin(px * 127.1 + py * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+    const a = h(ix, iy);
+    const b = h(ix + 1, iy);
+    const c = h(ix, iy + 1);
+    const d = h(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
   }
 
   private smoothstep(e0: number, e1: number, x: number): number {
@@ -599,7 +690,7 @@ export class CavityEngine {
         const u = x / (S - 1);
         const p = (y * S + x) * 4;
 
-        // Smooth bilinear sampling across 48x48 arrays => ZERO stair-stepped sawtooth edges!
+        // Smooth bilinear sampling across 64x64 arrays => ZERO stair-stepped sawtooth edges!
         const d = this.bilerp(this.depth, u, v);
         const car = this.bilerp(this.cariesLeft, u, v);
         const aff = this.bilerp(this.affectedLeft, u, v);
@@ -608,11 +699,16 @@ export class CavityEngine {
         const cure = this.bilerp(this.cureAmt, u, v);
         const hs = this.bilerp(this.highSpot, u, v);
 
-        // Smooth organic feathered alpha blending into real enamel cusps
+        // Smooth organic feathered alpha blending into real enamel cusps.
+        // For carious cases, cover the entire recessed hostJaw seat cleanly with porcelain enamel
+        // so ZERO sunken crater rim appears around the lesion!
         const edgeDist = Math.hypot((u - 0.5) * 2.0, (v - 0.5) * 2.0);
         const radialFade = 1.0 - this.smoothstep(0.68, 0.98, edgeDist);
         const activity = Math.max(d, car * 1.1, aff * 0.9, cf, etch);
-        const alpha = radialFade * this.smoothstep(0.025, 0.16, activity);
+        const hasSeat = Boolean(this.activeCase && this.activeCase.cariesDepthFraction > 0.05);
+        const alpha = hasSeat
+          ? radialFade
+          : radialFade * this.smoothstep(0.025, 0.16, activity);
         if (alpha <= 0.01) {
           ad[p + 3] = 0;
           rd[p] = 28;
@@ -622,8 +718,10 @@ export class CavityEngine {
           continue;
         }
 
-        // Micro organic tissue grain scaled cleanly for 256px
-        const grain = 0.5 + 0.5 * Math.sin(x * 0.38 + Math.cos(y * 0.29) * 2.3);
+        // Fine isotropic organic tissue noise (zero sine-wave chevron/stripe artifacts!)
+        const grain =
+          this.valueNoise2D(x * 0.085, y * 0.085) * 0.65 +
+          this.valueNoise2D(x * 0.24 + 13.7, y * 0.24 + 7.3) * 0.35;
 
         // Layer 0: healthy porcelain-ivory enamel
         let r = 240, g = 235, b = 221, rgh = 34;

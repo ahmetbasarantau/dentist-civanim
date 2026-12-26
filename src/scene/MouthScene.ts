@@ -50,9 +50,18 @@ export class MouthScene {
   // Camera tween state (framed neatly to the right of the Start card!)
   private camGoalPos = new THREE.Vector3(1.6, 0.35, 10.2);
   private camGoalTarget = new THREE.Vector3(-1.1, 0.05, 0.15);
+  private targetFov = 36;
+  private activePreset: CameraPresetId = "buccal";
+  private isActivelyCutting = false;
+  private breathAmp = 1.0;
   private isTweeningCam = false;
   private winceAmt = 0;
   private resizeObserver: ResizeObserver | null = null;
+
+  // Smoothly damped tool pose (never snapping to noisy per-triangle normals!)
+  private toolTargetPos = new THREE.Vector3();
+  private toolTargetQuat = new THREE.Quaternion();
+  private toolHasPose = false;
 
   private activeCase: DentalCase | null = null;
   private activeLandmark: ToothLandmark | null = null;
@@ -70,7 +79,7 @@ export class MouthScene {
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 80);
+    this.camera = new THREE.PerspectiveCamera(36, w / h, 0.04, 80);
     this.camera.position.set(1.6, 0.35, 10.2);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -94,7 +103,7 @@ export class MouthScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 2.0;
+    this.controls.minDistance = 1.05;
     this.controls.maxDistance = 14.0;
     this.controls.maxPolarAngle = Math.PI * 0.88;
     this.controls.minPolarAngle = Math.PI * 0.12;
@@ -347,7 +356,9 @@ export class MouthScene {
     this.mouthRoot.add(oralFill);
   }
 
-  /** Lightweight PBR 3D clinical instruments pivoted strictly at their functional working tip (0,0,0). */
+  /** Lightweight miniature PBR 3D clinical instruments pivoted strictly at their working tip (0,0,0).
+   *  Handles sweep laterally toward the cheek (+X, slight +Y) perpendicular to the camera ray
+   *  so instruments NEVER collide with or clip the camera near-plane! */
   private buildToolModels(): void {
     const steel = new THREE.MeshStandardMaterial({ color: 0xdce2e8, metalness: 0.92, roughness: 0.16 });
     const diamond = new THREE.MeshStandardMaterial({ color: 0x8e98a4, metalness: 0.72, roughness: 0.55 });
@@ -361,53 +372,60 @@ export class MouthScene {
       const g = new THREE.Group();
       const bur = new THREE.Mesh(
         isHighSpeed
-          ? new THREE.CylinderGeometry(0.022, 0.032, 0.42, 16)
-          : new THREE.SphereGeometry(0.048, 14, 12),
+          ? new THREE.CylinderGeometry(0.015, 0.022, 0.25, 16)
+          : new THREE.SphereGeometry(0.028, 14, 12),
         isHighSpeed ? diamond : steel
       );
-      bur.position.y = isHighSpeed ? 0.21 : 0.048;
+      bur.position.y = isHighSpeed ? 0.125 : 0.028;
       bur.name = "spinning_bur";
       g.add(bur);
       if (!isHighSpeed) {
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 12), steel);
-        shaft.position.y = 0.22;
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.21, 12), steel);
+        shaft.position.y = 0.13;
         g.add(shaft);
       }
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.26, 20), isHighSpeed ? steel : blueBody);
-      head.position.y = 0.46;
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.16, 24), isHighSpeed ? steel : blueBody);
+      head.position.y = 0.27;
       g.add(head);
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, 1.4, 16), isHighSpeed ? steel : blueBody);
-      neck.rotation.x = Math.PI * 0.42;
-      neck.position.set(0, 0.68, 0.62);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.028, 24), isHighSpeed ? steel : blueBody);
+      cap.position.y = 0.364;
+      g.add(cap);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.038, 1.32, 18), isHighSpeed ? steel : blueBody);
+      neck.rotation.z = -Math.PI * 0.44;
+      neck.position.set(0.68, 0.37, 0.0);
       g.add(neck);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.1, 16), isHighSpeed ? redRing : blueBody);
-      ring.rotation.x = Math.PI * 0.42;
-      ring.position.set(0, 0.84, 1.18);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.08, 18), isHighSpeed ? redRing : blueBody);
+      ring.rotation.z = -Math.PI * 0.44;
+      ring.position.set(1.15, 0.46, 0.0);
       g.add(ring);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.056, 0.9, 18), isHighSpeed ? steel : blueBody);
+      handle.rotation.z = -Math.PI * 0.46;
+      handle.position.set(1.58, 0.53, 0.0);
+      g.add(handle);
       return g;
     };
 
-    const makeWand = (tipMat: THREE.Material, tipR: number, len = 1.6) => {
+    const makeWand = (tipMat: THREE.Material, tipR: number, len = 1.55) => {
       const g = new THREE.Group();
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(tipR, 0.32, 12), tipMat);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(tipR * 0.72, 0.19, 12), tipMat);
       tip.rotation.x = Math.PI;
-      tip.position.y = 0.16;
+      tip.position.y = 0.095;
       g.add(tip);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, len, 14), steel);
-      shaft.rotation.x = Math.PI * 0.35;
-      shaft.position.set(0, 0.52, 0.65);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.036, len, 14), steel);
+      shaft.rotation.z = -Math.PI * 0.40;
+      shaft.position.set(0.70, 0.41, 0.0);
       g.add(shaft);
       return g;
     };
 
     const makeCuringLight = () => {
       const g = new THREE.Group();
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.36, 18), ledTip);
-      tip.position.y = 0.18;
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.22, 18), ledTip);
+      tip.position.y = 0.11;
       g.add(tip);
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 1.6, 18), darkBody);
-      body.rotation.x = Math.PI * 0.38;
-      body.position.set(0, 0.72, 0.68);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.088, 1.35, 18), darkBody);
+      body.rotation.z = -Math.PI * 0.42;
+      body.position.set(0.66, 0.39, 0.0);
       g.add(body);
       return g;
     };
@@ -516,7 +534,14 @@ export class MouthScene {
     this.rubberDamGroup.visible = visible;
   }
 
+  public setCutting(active: boolean): void {
+    this.isActivelyCutting = active;
+  }
+
   public setCameraPreset(preset: CameraPresetId): void {
+    this.activePreset = preset;
+    this.targetFov = preset === "loupe" ? 30 : 36;
+
     if (!this.activeLandmark || !this.activeJawMesh) {
       this.camGoalPos.set(0.4, 0.2, 8.8);
       this.camGoalTarget.set(0, 0.1, 0.2);
@@ -547,8 +572,8 @@ export class MouthScene {
       this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.1).add(new THREE.Vector3(-2.0, isUpper ? -0.35 : 0.35, 1.4));
       this.camGoalTarget.copy(worldC);
     } else {
-      // Loupe macro close-up!
-      this.camGoalPos.copy(worldC).addScaledVector(worldN, 1.65).add(new THREE.Vector3(-0.18, 0.0, 0.48));
+      // Loupe macro close-up (strictly > minDistance=1.05 with telephoto FOV=30 => ZERO camera hopping!)
+      this.camGoalPos.copy(worldC).addScaledVector(worldN, 2.25).add(new THREE.Vector3(-0.14, 0.0, 0.32));
       this.camGoalTarget.copy(worldC);
     }
     this.isTweeningCam = true;
@@ -578,7 +603,7 @@ export class MouthScene {
       const uv = hits[0].uv;
       const hitWorld = hits[0].point.clone();
       const result = this.cavity.applyToolAtUV(tool, uv.x, 1.0 - uv.y, dt, anesthesiaOk);
-      this.positionActiveTool(tool, hitWorld, hits[0].face?.normal ?? new THREE.Vector3(0, 1, 0), true);
+      this.positionActiveTool(tool, hitWorld, true);
 
       if (result.particlePos && this.activeJawMesh && (tool === "fissure_bur" || tool === "round_bur")) {
         const pw = result.particlePos.clone().applyMatrix4(this.activeJawMesh.matrixWorld);
@@ -595,7 +620,8 @@ export class MouthScene {
       return { result, hitWorld, hitToothOnly: false };
     }
 
-    // Also allow raycasting onto active jaw for gentle exam feedback
+    // Missed patch — reset continuous stroke so next re-entry doesn't draw a jump line
+    this.cavity.resetStroke();
     this.cureLight.intensity = 0;
     const jawHits = this.activeJawMesh ? this.raycaster.intersectObject(this.activeJawMesh, false) : [];
     return {
@@ -619,20 +645,27 @@ export class MouthScene {
 
   public hideTool(): void {
     this.toolGroup.visible = false;
+    this.toolHasPose = false;
     this.cureLight.intensity = 0;
   }
 
-  private positionActiveTool(tool: ToolId, worldPt: THREE.Vector3, localNormal: THREE.Vector3, spin: boolean): void {
+  private positionActiveTool(tool: ToolId, worldPt: THREE.Vector3, spin: boolean): void {
     this.toolGroup.visible = true;
     for (const [k, m] of this.toolMeshes.entries()) {
       m.visible = k === tool;
     }
-    this.toolGroup.position.copy(worldPt);
-    const up = new THREE.Vector3(0, 1, 0);
+    // Use stable unified crown drillNormal (NEVER noisy per-triangle face normal!)
+    const localN = this.cavity.getDrillNormal();
     const nWorld = this.activeJawMesh
-      ? localNormal.clone().transformDirection(this.activeJawMesh.matrixWorld).normalize()
-      : localNormal.clone().normalize();
-    this.toolGroup.quaternion.setFromUnitVectors(up, nWorld);
+      ? localN.transformDirection(this.activeJawMesh.matrixWorld).normalize()
+      : localN.normalize();
+    this.toolTargetPos.copy(worldPt);
+    this.toolTargetQuat.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nWorld);
+    if (!this.toolHasPose) {
+      this.toolGroup.position.copy(this.toolTargetPos);
+      this.toolGroup.quaternion.copy(this.toolTargetQuat);
+      this.toolHasPose = true;
+    }
 
     if (spin && (tool === "fissure_bur" || tool === "round_bur")) {
       const m = this.toolMeshes.get(tool);
@@ -685,22 +718,47 @@ export class MouthScene {
         const k = 1.0 - Math.exp(-dt * 6.5);
         this.camera.position.lerp(this.camGoalPos, k);
         this.controls.target.lerp(this.camGoalTarget, k);
-        if (this.camera.position.distanceTo(this.camGoalPos) < 0.03) {
+        if (
+          this.camera.position.distanceTo(this.camGoalPos) < 0.02 &&
+          this.controls.target.distanceTo(this.camGoalTarget) < 0.02
+        ) {
+          this.camera.position.copy(this.camGoalPos);
+          this.controls.target.copy(this.camGoalTarget);
           this.isTweeningCam = false;
         }
       }
 
-      // Subtle living patient breathing & pain wince
+      // Smooth telephoto FOV transition for Loupe macro view
+      if (Math.abs(this.camera.fov - this.targetFov) > 0.02) {
+        this.camera.fov += (this.targetFov - this.camera.fov) * (1.0 - Math.exp(-dt * 7.5));
+        this.camera.updateProjectionMatrix();
+      } else if (this.camera.fov !== this.targetFov) {
+        this.camera.fov = this.targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Smoothly damp tool pose toward target crown position/orientation
+      if (this.toolGroup.visible && this.toolHasPose) {
+        const tk = 1.0 - Math.exp(-dt * 22);
+        this.toolGroup.position.lerp(this.toolTargetPos, tk);
+        this.toolGroup.quaternion.slerp(this.toolTargetQuat, tk);
+      }
+
+      // Stabilize living patient breathing smoothly to 0 in working views / while cutting
+      const stabilize = this.activePreset === "occlusal" || this.activePreset === "loupe" || this.isActivelyCutting;
+      const goalBreath = stabilize ? 0.0 : 1.0;
+      this.breathAmp += (goalBreath - this.breathAmp) * (1.0 - Math.exp(-dt * 6.0));
+
       const t = performance.now() * 0.001;
-      const breath = Math.sin(t * 1.4) * 0.012;
+      const breath = Math.sin(t * 1.4) * 0.012 * this.breathAmp;
       if (this.winceAmt > 0.005) {
         this.winceAmt *= Math.exp(-dt * 5.0);
       } else {
         this.winceAmt = 0;
       }
-      const winceShake = this.winceAmt * Math.sin(t * 48) * 0.045;
-      this.lowerJawPivot.rotation.x = this.lowerBaseRotX + breath - this.winceAmt * 0.08;
-      this.mouthRoot.position.y = Math.sin(t * 1.4) * 0.02 + winceShake * 0.5;
+      const winceShake = this.winceAmt * Math.sin(t * 44) * 0.014;
+      this.lowerJawPivot.rotation.x = this.lowerBaseRotX + breath - this.winceAmt * 0.035;
+      this.mouthRoot.position.y = Math.sin(t * 1.4) * 0.02 * this.breathAmp + winceShake * 0.4;
       this.mouthRoot.rotation.y = winceShake;
 
       // Keep dental lamp gently tracking camera for wet enamel specular shimmer

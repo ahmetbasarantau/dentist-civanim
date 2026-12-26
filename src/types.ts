@@ -11,8 +11,7 @@ export type ClinicalCaseType =
 export type StageId =
   | "exam"
   | "anesthesia"
-  | "excavation"
-  | "closure"
+  | "treatment"
   | "grade";
 
 export type DiagnosisId =
@@ -52,7 +51,7 @@ export interface ToothLandmark {
 
 export interface MouthLandmarksFile {
   model: string;
-  sourceModel: string;
+  sourceModel?: string;
   tmjPivot: [number, number, number];
   recommendedOpenAngleRad: number;
   landmarks: Record<ToothFamily, ToothLandmark>;
@@ -108,6 +107,7 @@ export interface CaseMetrics {
   compositeFilledPct: number;
   curedPct: number;
   occlusionChecked: boolean;
+  highSpotCleared: boolean;
   canalsFound: number;
   canalsTotal: number;
   apexHitAccuracy: number; // 0..1

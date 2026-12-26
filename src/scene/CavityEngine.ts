@@ -9,6 +9,7 @@ export interface CavityTickResult {
   nearPulp: boolean;
   pulpJustExposed: boolean;
   painTriggered: boolean;
+  highSpotJustCleared: boolean;
   canalJustFound: string | null;
   apexRatio: number | null; // 0 at apex, 1 far
   particlePos: THREE.Vector3 | null;
@@ -30,8 +31,8 @@ export class CavityEngine {
 
   private readonly gridN = 64;
   private readonly texSz = 256;
-  private readonly patchRadius = 0.52; // ~5.2 mm working zone on crown
-  private readonly maxDepth = 0.36; // ~3.6 mm physical 3D cavity depth
+  private patchRadius = 0.38; // tuned per tooth family so patch stays strictly inside one crown
+  private readonly maxDepth = 0.34; // physical 3D cavity depth
 
   private basePositions: Float32Array;
   private drillNormal = new THREE.Vector3(0, 1, 0);
@@ -60,6 +61,7 @@ export class CavityEngine {
   private pulpExposed = false;
   private mtaCapped = false;
   private occlusionChecked = false;
+  private highSpotClearedNotified = false;
   private canalOrifices: Array<{ name: string; u: number; v: number; found: boolean; marker: THREE.Mesh }> = [];
   private apexDepth = 0; // 0..1
   private bestApexAcc = 0;
@@ -68,10 +70,12 @@ export class CavityEngine {
   private lastPainAt = 0;
   private initCarieSum = 1;
   private initAffectedSum = 1;
+  private initHighSpotSum = 1;
   private soundRemovedAccum = 0;
   private unnecessaryAccum = 0;
   private hostJaw: THREE.Mesh | null = null;
   private hostOriginalPos: Float32Array | null = null;
+  private seatVerts: Array<{ idx: number; u: number; v: number; ox: number; oy: number; oz: number }> = [];
   private lastTexTick = 0;
 
   constructor() {
@@ -146,10 +150,12 @@ export class CavityEngine {
     bitangentLocal: THREE.Vector3
   ): void {
     this.activeCase = c;
+    this.patchRadius = c.toothFamily === "molar_46" ? 0.38 : c.toothFamily === "premolar_14" ? 0.32 : 0.30;
     this.dyeApplied = false;
     this.pulpExposed = false;
     this.mtaCapped = false;
     this.occlusionChecked = false;
+    this.highSpotClearedNotified = false;
     this.apexDepth = 0;
     this.bestApexAcc = 0;
     this.soundRemovedAccum = 0;
@@ -222,8 +228,8 @@ export class CavityEngine {
           localPt = centerLocal.clone().addScaledVector(tangentLocal, lx).addScaledVector(bitangentLocal, ly);
         }
 
-        // Lift slightly along the unified crown normal so uncarved patch never z-fights fissure ridges
-        localPt.addScaledVector(this.drillNormal, 0.022);
+        // Lift minimally along the unified crown normal so uncarved patch hugs real tooth cleanly
+        localPt.addScaledVector(this.drillNormal, 0.018);
 
         this.basePositions[idx * 3] = localPt.x;
         this.basePositions[idx * 3 + 1] = localPt.y;
@@ -275,50 +281,43 @@ export class CavityEngine {
       posAttr.setXYZ(i, this.basePositions[i * 3], this.basePositions[i * 3 + 1], this.basePositions[i * 3 + 2]);
     }
 
-    // Recess host jaw vertices beneath the active caries patch with a wide flat plateau
-    // and smooth cosine falloff so the 64x64 cavity patch carves DEEP with ZERO white breakthrough!
+    // Record candidate hostJaw vertices beneath this patch for DYNAMIC per-cell recessing.
+    // Uncarved outer cusps stay 100% untouched (ZERO sunken rim, ZERO overlapping "2 teeth" look!),
+    // while carved lesion cells sink smoothly out of the way (ZERO white breakthrough!).
+    this.seatVerts = [];
     if (c.cariesDepthFraction > 0.05) {
-      const seatR = this.patchRadius * 0.94;
-      const plateauR = 0.72 * seatR;
+      const seatR = this.patchRadius * 0.96;
       const vTmp = new THREE.Vector3();
-      let modified = false;
       for (let i = 0; i < jawPosAttr.count; i++) {
-        vTmp.fromBufferAttribute(jawPosAttr, i).sub(centerLocal);
+        const ox = jawPosAttr.getX(i);
+        const oy = jawPosAttr.getY(i);
+        const oz = jawPosAttr.getZ(i);
+        vTmp.set(ox, oy, oz).sub(centerLocal);
         const alongN = vTmp.dot(this.drillNormal);
-        if (Math.abs(alongN) > 0.55) continue;
+        if (Math.abs(alongN) > 0.45) continue;
         const projT = vTmp.dot(tangentLocal);
         const projB = vTmp.dot(bitangentLocal);
-        const r = Math.hypot(projT, projB);
-        if (r < seatR) {
-          let w = 1.0;
-          if (r >= plateauR) {
-            const t = (r - plateauR) / (seatR - plateauR);
-            w = (1.0 + Math.cos(Math.PI * t)) * 0.5;
-          }
-          jawPosAttr.setXYZ(
-            i,
-            jawPosAttr.getX(i) - this.drillNormal.x * 0.54 * w,
-            jawPosAttr.getY(i) - this.drillNormal.y * 0.54 * w,
-            jawPosAttr.getZ(i) - this.drillNormal.z * 0.54 * w
-          );
-          modified = true;
+        if (Math.hypot(projT, projB) >= seatR) continue;
+        const u = 0.5 + projT / (2.0 * this.patchRadius);
+        const v = 0.5 - projB / (2.0 * this.patchRadius);
+        if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+          this.seatVerts.push({ idx: i, u, v, ox, oy, oz });
         }
-      }
-      if (modified) {
-        jawPosAttr.needsUpdate = true;
-        targetJaw.geometry.computeVertexNormals();
       }
     }
 
-    // Create high-spot zones for articulating paper check (restorative)
+    // Create central high-spot zone on top of composite for articulating paper + aerator check
+    let hsSum = 0;
     for (let i = 0; i < total; i++) {
       const ix = i % N;
       const iy = Math.floor(i / N);
       const u = ix / (N - 1);
       const v = iy / (N - 1);
-      const hs = Math.exp(-((u - 0.44) ** 2 + (v - 0.52) ** 2) / 0.006);
-      this.highSpot[i] = hs > 0.35 ? 1 : 0;
+      const hs = Math.exp(-((u - 0.48) ** 2 + (v - 0.50) ** 2) / 0.0085);
+      this.highSpot[i] = hs > 0.30 ? 1 : 0;
+      hsSum += this.highSpot[i];
     }
+    this.initHighSpotSum = Math.max(1, hsSum);
 
     // Compute initial sums for % remaining metrics
     let cs = 0;
@@ -363,7 +362,51 @@ export class CavityEngine {
 
     this.geomDirty = true;
     this.texDirty = true;
-    this.syncToGPU();
+    this.syncHostSeat();
+    this.syncToGPU(true);
+  }
+
+  private syncHostSeat(): void {
+    if (!this.hostJaw || this.seatVerts.length === 0) return;
+    const jawPosAttr = this.hostJaw.geometry.attributes.position as THREE.BufferAttribute;
+    const nx = this.drillNormal.x;
+    const ny = this.drillNormal.y;
+    const nz = this.drillNormal.z;
+    const recessDepth = this.maxDepth + 0.16;
+    let moved = false;
+
+    for (let k = 0; k < this.seatVerts.length; k++) {
+      const sv = this.seatVerts[k];
+      const localDepth = this.bilerp(this.depth, sv.u, sv.v);
+      const localAct = Math.max(
+        localDepth,
+        this.bilerp(this.cariesLeft, sv.u, sv.v) * 1.1,
+        this.bilerp(this.affectedLeft, sv.u, sv.v) * 0.9,
+        this.bilerp(this.compFill, sv.u, sv.v)
+      );
+      let tx = sv.ox;
+      let ty = sv.oy;
+      let tz = sv.oz;
+      if (localAct > 0.28) {
+        const w = this.smoothstep(0.28, 0.56, localAct);
+        const shift = -recessDepth * w;
+        tx += nx * shift;
+        ty += ny * shift;
+        tz += nz * shift;
+      }
+      if (
+        Math.abs(jawPosAttr.getX(sv.idx) - tx) > 1e-4 ||
+        Math.abs(jawPosAttr.getY(sv.idx) - ty) > 1e-4 ||
+        Math.abs(jawPosAttr.getZ(sv.idx) - tz) > 1e-4
+      ) {
+        jawPosAttr.setXYZ(sv.idx, tx, ty, tz);
+        moved = true;
+      }
+    }
+    if (moved) {
+      jawPosAttr.needsUpdate = true;
+      this.hostJaw.geometry.computeVertexNormals();
+    }
   }
 
   public applyCariesDye(): void {
@@ -382,6 +425,7 @@ export class CavityEngine {
   public applyOcclusionCheck(): boolean {
     this.occlusionChecked = true;
     this.texDirty = true;
+    this.syncToGPU(true);
     return true;
   }
 
@@ -400,6 +444,7 @@ export class CavityEngine {
       nearPulp: false,
       pulpJustExposed: false,
       painTriggered: false,
+      highSpotJustCleared: false,
       canalJustFound: null,
       apexRatio: null,
       particlePos: null,
@@ -469,41 +514,49 @@ export class CavityEngine {
           if (iy > maxIy) maxIy = iy;
 
           if (isDrill) {
-            const isFissure = tool === "fissure_bur";
-            const hadCaries = this.cariesLeft[idx] > 0.05 || this.affectedLeft[idx] > 0.05;
-            // Fissure bur cuts hard enamel fast & aggressively; round bur gently clears soft caries
-            const rate = hadCaries
-              ? isFissure
-                ? 0.68
-                : 0.48
-              : isFissure
-                ? 0.36
-                : 0.10;
-            const dStep = rate * w * stepDt;
-            const prevD = this.depth[idx];
-            this.depth[idx] = Math.min(1.0, prevD + dStep);
-            this.compFill[idx] = Math.max(0, this.compFill[idx] - dStep * 2.0);
-            if (hadCaries) {
-              res.inCaries = true;
-              this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.4);
-              this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.45);
-            } else {
+            // If articulating paper has marked a blue high spot on top of composite,
+            // trim ONLY the high spot smoothly without digging away the restoration!
+            if (this.occlusionChecked && this.compFill[idx] > 0.30 && this.highSpot[idx] > 0.06) {
+              this.highSpot[idx] = Math.max(0, this.highSpot[idx] - w * stepDt * 3.4);
+              this.texDirty = true;
               res.inSound = true;
-              if (this.activeCase.cariesDepthFraction < 0.05) {
-                this.unnecessaryAccum += dStep;
+            } else if (!(this.occlusionChecked && this.compFill[idx] > 0.45 && this.cariesLeft[idx] < 0.08)) {
+              const isFissure = tool === "fissure_bur";
+              const hadCaries = this.cariesLeft[idx] > 0.05 || this.affectedLeft[idx] > 0.05;
+              // Fissure bur cuts hard enamel fast & aggressively; round bur gently clears soft caries
+              const rate = hadCaries
+                ? isFissure
+                  ? 0.68
+                  : 0.48
+                : isFissure
+                  ? 0.36
+                  : 0.10;
+              const dStep = rate * w * stepDt;
+              const prevD = this.depth[idx];
+              this.depth[idx] = Math.min(1.0, prevD + dStep);
+              this.compFill[idx] = Math.max(0, this.compFill[idx] - dStep * 2.0);
+              if (hadCaries) {
+                res.inCaries = true;
+                this.cariesLeft[idx] = Math.max(0, this.cariesLeft[idx] - dStep * 2.4);
+                this.affectedLeft[idx] = Math.max(0, this.affectedLeft[idx] - dStep * 1.45);
               } else {
-                this.soundRemovedAccum += dStep;
+                res.inSound = true;
+                if (this.activeCase.cariesDepthFraction < 0.05) {
+                  this.unnecessaryAccum += dStep;
+                } else {
+                  this.soundRemovedAccum += dStep;
+                }
               }
+              // Pulp exposure threshold
+              if (this.depth[idx] > 0.87 && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
+                this.pulpExposed = true;
+                res.pulpJustExposed = true;
+              }
+              avgDepth += this.depth[idx];
+              if (this.depth[idx] > maxD) maxD = this.depth[idx];
+              this.geomDirty = true;
+              this.texDirty = true;
             }
-            // Pulp exposure threshold
-            if (this.depth[idx] > 0.87 && !this.activeCase.requiresEndo && !this.pulpExposed && !this.mtaCapped) {
-              this.pulpExposed = true;
-              res.pulpJustExposed = true;
-            }
-            avgDepth += this.depth[idx];
-            if (this.depth[idx] > maxD) maxD = this.depth[idx];
-            this.geomDirty = true;
-            this.texDirty = true;
           } else if (tool === "caries_dye") {
             if (!this.dyeApplied) {
               this.dyeApplied = true;
@@ -525,11 +578,11 @@ export class CavityEngine {
               this.texDirty = true;
             }
           } else if (tool === "articulating_paper") {
-            this.occlusionChecked = true;
-            if (this.highSpot[idx] > 0.1) {
-              this.highSpot[idx] = Math.max(0, this.highSpot[idx] - w * stepDt * 2.0);
+            // Articulating paper ONLY marks the high spot blue — adjust it with Aeratör!
+            if (!this.occlusionChecked) {
+              this.occlusionChecked = true;
+              this.texDirty = true;
             }
-            this.texDirty = true;
           } else if (tool === "endo_kfile" && this.activeCase.requiresEndo) {
             this.apexDepth = Math.min(1.0, this.apexDepth + stepDt * 0.16);
             const distFromIdeal = Math.abs(this.apexDepth - 0.88);
@@ -550,7 +603,7 @@ export class CavityEngine {
     }
 
     // Gentle 1-pass Laplacian relaxation (0.18 blend) inside the brushed zone for velvety cavity walls
-    if (isDrill && touched) {
+    if (isDrill && touched && this.geomDirty) {
       const x0 = Math.max(1, minIx - 1);
       const x1 = Math.min(N - 2, maxIx + 1);
       const y0 = Math.max(1, minIy - 1);
@@ -567,6 +620,19 @@ export class CavityEngine {
             0.25;
           this.depth[idx] = this.depthScratch[idx] * 0.82 + avg * 0.18;
         }
+      }
+    }
+
+    // Fire one-shot notification once player finishes adjusting the marked blue high spot
+    if (isDrill && touched && this.occlusionChecked && !this.highSpotClearedNotified) {
+      let hsLeft = 0;
+      for (let i = 0; i < N * N; i++) hsLeft += this.highSpot[i];
+      if ((hsLeft / this.initHighSpotSum) * 100 < 20) {
+        this.highSpotClearedNotified = true;
+        // Clear tiny remaining carbon specks so polished composite looks spotless
+        this.highSpot.fill(0);
+        this.texDirty = true;
+        res.highSpotJustCleared = true;
       }
     }
 
@@ -631,10 +697,11 @@ export class CavityEngine {
       }
     }
 
-    // Throttle 256px canvas texture rebuild/upload to ~28ms for smooth GPU framerate
+    // Throttle 256px canvas texture + dynamic hostJaw seat update to ~28ms for smooth GPU framerate
     const now = performance.now();
     if (this.texDirty && (force || now - this.lastTexTick >= 28)) {
       this.lastTexTick = now;
+      this.syncHostSeat();
       this.rebuildTextures();
       this.texDirty = false;
     }
@@ -699,16 +766,12 @@ export class CavityEngine {
         const cure = this.bilerp(this.cureAmt, u, v);
         const hs = this.bilerp(this.highSpot, u, v);
 
-        // Smooth organic feathered alpha blending into real enamel cusps.
-        // For carious cases, cover the entire recessed hostJaw seat cleanly with porcelain enamel
-        // so ZERO sunken crater rim appears around the lesion!
+        // Smooth organic feathered alpha blending into real optical-scan enamel cusps.
+        // Reaches full opacity well before hostJaw begins recessing at 0.28 => ZERO black notch seam!
         const edgeDist = Math.hypot((u - 0.5) * 2.0, (v - 0.5) * 2.0);
         const radialFade = 1.0 - this.smoothstep(0.68, 0.98, edgeDist);
         const activity = Math.max(d, car * 1.1, aff * 0.9, cf, etch);
-        const hasSeat = Boolean(this.activeCase && this.activeCase.cariesDepthFraction > 0.05);
-        const alpha = hasSeat
-          ? radialFade
-          : radialFade * this.smoothstep(0.025, 0.16, activity);
+        const alpha = radialFade * this.smoothstep(0.01, 0.09, activity);
         if (alpha <= 0.01) {
           ad[p + 3] = 0;
           rd[p] = 28;
@@ -807,11 +870,11 @@ export class CavityEngine {
           rgh = rgh * (1 - ct) + (cure > 0.5 ? 26 : 110) * ct;
         }
 
-        // Articulating paper high-spot marks (red/blue carbon spot)
-        if (this.occlusionChecked && hs > 0.2 && cf > 0.3) {
-          r = r * 0.45 + 28 * 0.55;
-          g = g * 0.45 + 88 * 0.55;
-          b = b * 0.45 + 210 * 0.55;
+        // Articulating paper high-spot marks (vivid cobalt carbon spot to polish with aerator!)
+        if (this.occlusionChecked && hs > 0.15 && cf > 0.25) {
+          r = r * 0.25 + 18 * 0.75;
+          g = g * 0.25 + 82 * 0.75;
+          b = b * 0.25 + 235 * 0.75;
         }
 
         ad[p] = Math.max(0, Math.min(255, Math.round(r)));
@@ -836,29 +899,37 @@ export class CavityEngine {
   public getStats() {
     let cs = 0;
     let cfSum = 0;
+    let etchSum = 0;
     let curedSum = 0;
     let dSum = 0;
     let dCount = 0;
+    let hsLeft = 0;
     const total = this.gridN * this.gridN;
     for (let i = 0; i < total; i++) {
       cs += this.cariesLeft[i];
+      hsLeft += this.highSpot[i];
       if (this.depth[i] > 0.08) {
         dCount++;
         dSum += this.depth[i];
         cfSum += this.compFill[i];
+        etchSum += this.etchAmt[i];
         curedSum += this.cureAmt[i] * (this.compFill[i] > 0.15 ? 1 : 0);
       }
     }
     const cariesRemainingPct = this.activeCase && this.activeCase.cariesDepthFraction > 0.05 ? Math.min(100, (cs / this.initCarieSum) * 100) : 0;
     const compositeFilledPct = dCount > 0 ? Math.min(100, (cfSum / dCount) * 100) : 0;
+    const etchPct = dCount > 0 ? Math.min(100, (etchSum / dCount) * 100) : 0;
     const curedPct = dCount > 0 ? Math.min(100, (curedSum / dCount) * 100) : 0;
     const soundRemovedPct = Math.min(100, (this.soundRemovedAccum / 18) * 100);
     const unnecessaryDrillingPct = Math.min(100, (this.unnecessaryAccum / 5) * 100);
     const maxDepthPct = Math.round(Math.min(1, dCount > 0 ? dSum / dCount : 0) * 100);
+    const highSpotRemainingPct = Math.min(100, (hsLeft / this.initHighSpotSum) * 100);
+    const highSpotCleared = this.occlusionChecked && highSpotRemainingPct < 20;
     const canalsFound = this.canalOrifices.filter((o) => o.found).length;
     return {
       cariesRemainingPct,
       compositeFilledPct,
+      etchPct,
       curedPct,
       soundRemovedPct,
       unnecessaryDrillingPct,
@@ -866,6 +937,8 @@ export class CavityEngine {
       pulpExposed: this.pulpExposed,
       mtaCapped: this.mtaCapped,
       occlusionChecked: this.occlusionChecked,
+      highSpotRemainingPct,
+      highSpotCleared,
       canalsFound,
       canalsTotal: this.canalOrifices.length,
       apexHitAccuracy: this.bestApexAcc,

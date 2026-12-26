@@ -244,6 +244,9 @@ export function evaluateCase(c: DentalCase, m: CaseMetrics): CaseEvaluation {
       if (!m.occlusionChecked) {
         score -= 8;
         notes.push("Artikülasyon kağıdıyla yükseklik kontrolü yapılmadı.");
+      } else if (!m.highSpotCleared) {
+        score -= 5;
+        notes.push("Artikülasyon kağıdındaki mavi yüksekliği aeratörle düzeltmeliydin.");
       }
     }
   }

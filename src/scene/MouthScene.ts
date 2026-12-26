@@ -471,7 +471,7 @@ export class MouthScene {
       this.cavity.group.removeFromParent();
       this.activeJawMesh.add(this.cavity.group);
       this.cavity.configureForCase(c, this.activeJawMesh, center, normal, tangent, bitangent);
-      this.buildRubberDamAround(this.activeJawMesh, center, normal, tangent, bitangent);
+      this.buildRubberDamAround(this.activeJawMesh, center, normal, tangent, bitangent, c.toothFamily);
     }
 
     this.setRubberDamVisible(false);
@@ -483,7 +483,8 @@ export class MouthScene {
     center: THREE.Vector3,
     normal: THREE.Vector3,
     tangent: THREE.Vector3,
-    bitangent: THREE.Vector3
+    bitangent: THREE.Vector3,
+    toothFamily: DentalCase["toothFamily"]
   ): void {
     while (this.rubberDamGroup.children.length > 0) {
       const ch = this.rubberDamGroup.children[0] as THREE.Mesh;
@@ -495,7 +496,9 @@ export class MouthScene {
     const basis = new THREE.Matrix4().makeBasis(tangent, bitangent, normal);
     this.rubberDamGroup.quaternion.setFromRotationMatrix(basis);
 
-    // Teal-blue clinical nitrile sheet with central cutout ring hugging target crown
+    const radius = toothFamily === "molar_46" ? 0.46 : 0.38;
+
+    // Teal-blue clinical nitrile sheet with central cutout ring hugging single target crown
     const shape = new THREE.Shape();
     shape.moveTo(-2.6, -2.0);
     shape.lineTo(2.6, -2.0);
@@ -504,7 +507,7 @@ export class MouthScene {
     shape.closePath();
 
     const hole = new THREE.Path();
-    hole.absellipse(0, 0, 0.56, 0.52, 0, Math.PI * 2, true, 0);
+    hole.absellipse(0, 0, radius, radius * 0.92, 0, Math.PI * 2, true, 0);
     shape.holes.push(hole);
 
     const geom = new THREE.ShapeGeometry(shape, 28);
@@ -521,9 +524,9 @@ export class MouthScene {
     const sheet = new THREE.Mesh(geom, mat);
     this.rubberDamGroup.add(sheet);
 
-    // Metallic Ivory wing clamp ring
+    // Metallic Ivory wing clamp ring matching active tooth crown
     const clamp = new THREE.Mesh(
-      new THREE.TorusGeometry(0.54, 0.048, 12, 32),
+      new THREE.TorusGeometry(radius - 0.02, 0.042, 12, 32),
       new THREE.MeshStandardMaterial({ color: 0xe3e8ee, metalness: 0.94, roughness: 0.14 })
     );
     clamp.position.z = 0.06;
@@ -633,6 +636,7 @@ export class MouthScene {
         nearPulp: false,
         pulpJustExposed: false,
         painTriggered: false,
+        highSpotJustCleared: false,
         canalJustFound: null,
         apexRatio: null,
         particlePos: null,

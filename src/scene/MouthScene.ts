@@ -170,13 +170,13 @@ export class MouthScene {
     //   B = cervical-to-incisal warmth gradient
     const scanMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.14,
+      roughness: 0.13,
       metalness: 0.0,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.045,
-      reflectivity: 0.9,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.042,
+      reflectivity: 0.92,
       normalMap: enamelNorm,
-      normalScale: new THREE.Vector2(0.16, 0.16),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       vertexColors: false,
       side: THREE.DoubleSide,
     });
@@ -188,50 +188,57 @@ export class MouthScene {
           "#include <common>",
           `#include <common>
            attribute vec4 color;
-           varying vec4 vScanMask;`
+           varying vec4 vScanMask;
+           varying vec2 vScanUv;`
         )
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
-           vScanMask = color;`
+           vScanMask = color;
+           vScanUv = uv;`
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
           `#include <common>
            varying vec4 vScanMask;
+           varying vec2 vScanUv;
            uniform sampler2D uGingivaNorm;`
         )
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
            float enamelMask = clamp(vScanMask.r, 0.0, 1.0);
-           float fissureAO = clamp(vScanMask.g, 0.25, 1.0);
+           float fissureAO = clamp(vScanMask.g, 0.28, 1.0);
            float cervInc = clamp(vScanMask.b, 0.0, 1.0);
 
            // Smooth porcelain-ivory enamel (warm A3 cervical -> bright A1 incisal/cusp)
-           vec3 enamelCerv = vec3(0.84, 0.77, 0.62);
-           vec3 enamelTip = vec3(0.95, 0.93, 0.88);
-           vec3 enamelCol = mix(enamelCerv, enamelTip, smoothstep(0.05, 0.85, cervInc));
+           vec3 enamelCerv = vec3(0.85, 0.78, 0.63);
+           vec3 enamelTip = vec3(0.95, 0.93, 0.89);
+           vec3 enamelCol = mix(enamelCerv, enamelTip, smoothstep(0.06, 0.86, cervInc));
 
-           // Subtle warm ochre tint strictly deep inside real optical fissures/embrasures
+           // Warm ochre occlusion strictly deep inside real fissures/embrasures (NO blue-grey rings!)
            float grooveDark = (1.0 - fissureAO);
-           vec3 fissureTint = vec3(0.50, 0.36, 0.22);
-           enamelCol = mix(enamelCol, fissureTint, clamp(grooveDark * 0.58, 0.0, 0.48));
+           vec3 fissureTint = vec3(0.56, 0.44, 0.30);
+           enamelCol = mix(enamelCol, fissureTint, clamp(grooveDark * 0.56, 0.0, 0.44));
 
-           // Soft healthy coral-pink wet gingiva (ZERO loud red crack veins!)
+           // Soft healthy coral-pink wet gingiva with subtle orange-peel stipple & rolled margin blush
+           vec3 gTex = texture2D(uGingivaNorm, vScanUv * 2.2).rgb;
+           float stipple = clamp((gTex.r - 0.5) * 0.10 + (gTex.g - 0.5) * 0.08, -0.045, 0.045);
            vec3 gingivaBase = vec3(0.79, 0.43, 0.45);
-           vec3 gingivaMargin = vec3(0.86, 0.52, 0.53);
-           float gMix = clamp(enamelMask * 1.4, 0.0, 1.0);
-           vec3 gingivaCol = mix(gingivaBase, gingivaMargin, gMix) * (0.82 + 0.18 * fissureAO);
+           vec3 gingivaMargin = vec3(0.87, 0.53, 0.54);
+           float gRoll = smoothstep(0.08, 0.46, enamelMask);
+           vec3 gingivaCol = mix(gingivaBase, gingivaMargin, gRoll) * (0.84 + 0.16 * fissureAO + stipple);
 
-           diffuseColor.rgb = mix(gingivaCol, enamelCol, smoothstep(0.38, 0.56, enamelMask));`
+           // Crisp, silky scalloped CEJ transition hugging the real gingival sulcus
+           float cejEdge = smoothstep(0.42, 0.58, enamelMask);
+           diffuseColor.rgb = mix(gingivaCol, enamelCol, cejEdge);`
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
            float eMaskR = clamp(vScanMask.r, 0.0, 1.0);
-           roughnessFactor = mix(0.25, 0.10, smoothstep(0.35, 0.58, eMaskR));`
+           roughnessFactor = mix(0.24, 0.09, smoothstep(0.42, 0.58, eMaskR));`
         );
     };
 

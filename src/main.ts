@@ -215,7 +215,7 @@ function updateChecklist(): void {
   const chips: Array<{ ok: boolean; label: string }> = [
     { ok: chosenDiagnosis !== null, label: "Tanı" },
     { ok: chosenTech !== "none" && chosenSol !== "none", label: "Anestezi" },
-    { ok: st.cariesRemainingPct <= 15, label: "Temizlik" },
+    { ok: activeCase.cariesDepthFraction > 0.05 && st.cariesRemainingPct <= 15, label: "Temizlik" },
   ];
   if (st.endoUsed) {
     chips.push({ ok: st.endoIrrigated, label: "İrrigasyon" });
@@ -234,7 +234,7 @@ function renderLeftRail(): void {
   $("left-rail").innerHTML = `
     <div>
       <h3 class="patient-name">${c.patientName}, ${c.age}</h3>
-      <div class="patient-meta">${c.toothLabel} · ${c.blackClass}</div>
+      <div class="patient-meta">${c.toothLabel}</div>
       <p class="complaint">"${c.chiefComplaint}"</p>
       ${c.specialNote ? `<div class="special-badge">🦷 ${c.specialNote}</div>` : ""}
       ${c.systemicAlert ? `<div class="alert-badge">⚠ ${c.systemicAlert}</div>` : ""}

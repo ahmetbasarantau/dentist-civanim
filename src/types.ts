@@ -103,7 +103,6 @@ export interface DentalCase {
 export interface CaseMetrics {
   diagnosisCorrect: boolean;
   anesthesiaCorrect: boolean;
-  rubberDamPlaced: boolean;
   cariesRemainingPct: number; // 0 = perfectly clean
   soundRemovedPct: number; // 0 = ultra conservative
   pulpExposed: boolean;

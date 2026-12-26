@@ -17,7 +17,6 @@ interface Particle {
  *  - Real clinical optical scan (`patient_mouth.glb`, 0.36 MB Draco)
  *  - Custom PBR shader blending COLOR_0 scalloped enamel/gingiva + fissure AO + cervical warmth
  *  - Natural flat resting tongue tucked inside LowerJaw (no raised/curled tongue!)
- *  - Toggleable 3D Rubber Dam + metallic Ivory wing clamp around active FDI tooth
  *  - Cursor-tracked 3D dental instrument + water spray / debris particle system
  *  - Spring-damped camera presets + touch orbit/pinch-zoom + live pain wince tremor
  */
@@ -36,7 +35,6 @@ export class MouthScene {
   private lowerJawAhmet: THREE.Mesh | null = null;
   private lowerJawPivot = new THREE.Group();
   private lowerBaseRotX = 0;
-  private rubberDamGroup = new THREE.Group();
   private toolGroup = new THREE.Group();
   private toolMeshes = new Map<string, THREE.Group>();
   private cureLight!: THREE.PointLight;
@@ -138,9 +136,6 @@ export class MouthScene {
     this.particlePoints = new THREE.Points(pGeom, pMat);
     this.scene.add(this.particlePoints);
 
-    this.rubberDamGroup.visible = false;
-    this.scene.add(this.rubberDamGroup);
-
     this.controls.target.set(-1.1, 0.05, 0.15);
     this.controls.update();
 
@@ -167,8 +162,6 @@ export class MouthScene {
     };
     const enamelNorm = loadTex("./assets/textures/enamel/normal.webp", false);
     const gingivaNorm = loadTex("./assets/textures/gingiva/normal.webp", false);
-    const damAlb = loadTex("./assets/textures/rubber_dam/albedo.webp", true);
-    const damNorm = loadTex("./assets/textures/rubber_dam/normal.webp", false);
 
     // Custom clinical PBR shader reading baked COLOR_0:
     //   R = smooth scalloped enamel/gingiva mask
@@ -298,10 +291,6 @@ export class MouthScene {
         console.warn("[DentistCivanim] Could not load lower_jaw_ahmet.glb:", err);
       }
     }
-
-    // Store shared rubber dam textures for per-case placement
-    this.rubberDamGroup.userData.damAlb = damAlb;
-    this.rubberDamGroup.userData.damNorm = damNorm;
 
     this.mouthRoot.updateMatrixWorld(true);
     return meta;
@@ -489,70 +478,9 @@ export class MouthScene {
       this.cavity.group.removeFromParent();
       this.activeJawMesh.add(this.cavity.group);
       this.cavity.configureForCase(c, this.activeJawMesh, center, normal, tangent, bitangent);
-      this.buildRubberDamAround(this.activeJawMesh, center, normal, tangent, bitangent, c.toothFamily);
     }
 
-    this.setRubberDamVisible(false);
     this.setCameraPreset("buccal");
-  }
-
-  private buildRubberDamAround(
-    jawMesh: THREE.Mesh,
-    center: THREE.Vector3,
-    normal: THREE.Vector3,
-    tangent: THREE.Vector3,
-    bitangent: THREE.Vector3,
-    toothFamily: DentalCase["toothFamily"]
-  ): void {
-    while (this.rubberDamGroup.children.length > 0) {
-      const ch = this.rubberDamGroup.children[0] as THREE.Mesh;
-      this.rubberDamGroup.remove(ch);
-      ch.geometry?.dispose();
-    }
-    jawMesh.add(this.rubberDamGroup);
-    this.rubberDamGroup.position.copy(center).addScaledVector(normal, -0.06);
-    const basis = new THREE.Matrix4().makeBasis(tangent, bitangent, normal);
-    this.rubberDamGroup.quaternion.setFromRotationMatrix(basis);
-
-    const radius = toothFamily === "molar_46" ? 0.46 : 0.38;
-
-    // Teal-blue clinical nitrile sheet with central cutout ring hugging single target crown
-    const shape = new THREE.Shape();
-    shape.moveTo(-2.6, -2.0);
-    shape.lineTo(2.6, -2.0);
-    shape.lineTo(2.6, 2.0);
-    shape.lineTo(-2.6, 2.0);
-    shape.closePath();
-
-    const hole = new THREE.Path();
-    hole.absellipse(0, 0, radius, radius * 0.92, 0, Math.PI * 2, true, 0);
-    shape.holes.push(hole);
-
-    const geom = new THREE.ShapeGeometry(shape, 28);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x168393,
-      map: this.rubberDamGroup.userData.damAlb,
-      normalMap: this.rubberDamGroup.userData.damNorm,
-      roughness: 0.78,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide,
-    });
-    const sheet = new THREE.Mesh(geom, mat);
-    this.rubberDamGroup.add(sheet);
-
-    // Metallic Ivory wing clamp ring matching active tooth crown
-    const clamp = new THREE.Mesh(
-      new THREE.TorusGeometry(radius - 0.02, 0.042, 12, 32),
-      new THREE.MeshStandardMaterial({ color: 0xe3e8ee, metalness: 0.94, roughness: 0.14 })
-    );
-    clamp.position.z = 0.06;
-    this.rubberDamGroup.add(clamp);
-  }
-
-  public setRubberDamVisible(visible: boolean): void {
-    this.rubberDamGroup.visible = visible;
   }
 
   public setCutting(active: boolean): void {

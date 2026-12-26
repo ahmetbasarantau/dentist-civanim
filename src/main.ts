@@ -17,7 +17,7 @@ import {
 
 const STAGES: Array<{ id: StageId; label: string; short: string }> = [
   { id: "exam", label: "1. Muayene & Tanı", short: "1. Muayene" },
-  { id: "anesthesia", label: "2. Anestezi & Dam", short: "2. Hazırlık" },
+  { id: "anesthesia", label: "2. Anestezi", short: "2. Anestezi" },
   { id: "treatment", label: "3. Tedavi Tepsisi", short: "3. Tedavi" },
 ];
 
@@ -132,7 +132,6 @@ let examDone = { cold: false, perc: false, explorer: false };
 let chosenDiagnosis: DiagnosisId | null = null;
 let chosenTech: AnesthesiaTechnique = "none";
 let chosenSol: AnesthesiaSolution = "none";
-let rubberDamPlaced = false;
 let painEvents = 0;
 let toastTimer = 0;
 let lastFrameMs = performance.now();
@@ -215,7 +214,6 @@ function updateChecklist(): void {
   const chips: Array<{ ok: boolean; label: string }> = [
     { ok: chosenDiagnosis !== null, label: "Tanı" },
     { ok: chosenTech !== "none" && chosenSol !== "none", label: "Anestezi" },
-    { ok: rubberDamPlaced, label: "Dam" },
     { ok: st.cariesRemainingPct <= 15, label: "Temizlik" },
   ];
   if (st.endoUsed) {
@@ -275,7 +273,7 @@ function renderRightRail(force = false): void {
   const c = activeCase;
   const st = mouth.cavity.getStats();
   const needHighSpotPolish = st.occlusionChecked && !st.highSpotCleared;
-  const sig = `${stage}|${activeTool}|${needHighSpotPolish}|${rubberDamPlaced}|${st.dyeApplied}|${st.pulpExposed}|${st.mtaCapped}|${st.etchPct >= 30}|${st.compositeFilledPct >= 60}|${st.curedPct >= 65}|${st.endoUsed}|${st.endoIrrigated}|${st.endoObturated}|${st.canalsFound}|${st.occlusionChecked}|${st.highSpotCleared}|${examDone.cold}${examDone.perc}${examDone.explorer}|${chosenDiagnosis}|${chosenTech}|${chosenSol}`;
+  const sig = `${stage}|${activeTool}|${needHighSpotPolish}|${st.dyeApplied}|${st.pulpExposed}|${st.mtaCapped}|${st.etchPct >= 30}|${st.compositeFilledPct >= 60}|${st.curedPct >= 65}|${st.endoUsed}|${st.endoIrrigated}|${st.endoObturated}|${st.canalsFound}|${st.occlusionChecked}|${st.highSpotCleared}|${examDone.cold}${examDone.perc}${examDone.explorer}|${chosenDiagnosis}|${chosenTech}|${chosenSol}`;
   if (!force && sig === lastTraySig) return;
   lastTraySig = sig;
 
@@ -345,8 +343,8 @@ function renderRightRail(force = false): void {
         switchStage("anesthesia");
         showToast(
           c.requiresPlainAnesthetic
-            ? "⚠ Sistemik uyarıyı kontrol et! Uygun anestezi + Rubber Dam seç."
-            : "Anestezi tekniği, solüsyon ve Rubber Dam hazırla.",
+            ? "⚠ Sistemik uyarıyı kontrol et! Uygun anestezi tekniği ve solüsyon seç."
+            : "Uygun anestezi tekniği ve solüsyon seç.",
           c.requiresPlainAnesthetic ? "warn" : "normal"
         );
       });
@@ -374,10 +372,6 @@ function renderRightRail(force = false): void {
           <span class="t-name">Adrenalinsiz (Plain)</span><span class="t-sub">Hipertansiyon dostu</span>
         </button>
       </div>
-      <div class="dock-title" style="margin-top:4px">İzolasyon</div>
-      <button type="button" id="btn-dam" class="btn ${rubberDamPlaced ? "btn-ok" : ""}">
-        ${rubberDamPlaced ? "✓ Rubber Dam Takıldı" : "🛡 Rubber Dam Tak"}
-      </button>
       <button type="button" id="btn-go-treat" class="btn btn-primary" style="margin-top:auto">Tedaviye Başla →</button>
     `;
     rr.querySelectorAll<HTMLButtonElement>("[data-tech]").forEach((b) =>
@@ -396,14 +390,6 @@ function renderRightRail(force = false): void {
         renderRightRail(true);
       })
     );
-    $("btn-dam").addEventListener("click", () => {
-      rubberDamPlaced = !rubberDamPlaced;
-      mouth.setRubberDamVisible(rubberDamPlaced);
-      audio.playClampClick();
-      showToast(rubberDamPlaced ? "Rubber Dam ve klips yerleştirildi." : "Rubber Dam çıkarıldı.");
-      updateChecklist();
-      renderRightRail(true);
-    });
     $("btn-go-treat").addEventListener("click", () => {
       audio.unlock();
       audio.playTap();
@@ -414,7 +400,7 @@ function renderRightRail(force = false): void {
 
   // Open Sandbox Stage 3: ALL clinical tools available simultaneously (NO spoilers!)
   rr.innerHTML = `
-    <div class="dock-title">Aşındırma & İzolasyon</div>
+    <div class="dock-title">Aşındırma & Temizleme</div>
     <div class="tool-grid">
       ${toolBtnHtml("fissure_bur", "💨 Aeratör", "Fissür · Mine & Yükseklik", needHighSpotPolish)}
       ${toolBtnHtml("round_bur", "⚙ Angldruva", "Rond · Derin Çürük")}
@@ -422,16 +408,12 @@ function renderRightRail(force = false): void {
         <span class="t-name">🟣 Çürük Boyası</span>
         <span class="t-sub">${st.dyeApplied ? "✓ Uygulandı" : "1-tık vurgula"}</span>
       </button>
-      <button type="button" class="tool-btn ${rubberDamPlaced ? "done" : ""}" id="btn-dam-quick">
-        <span class="t-name">🛡 Rubber Dam</span>
-        <span class="t-sub">${rubberDamPlaced ? "✓ Takılı (çıkar)" : "1-tık izole et"}</span>
+      <button type="button" class="tool-btn ${st.mtaCapped ? "done" : st.pulpExposed ? "recommended" : ""}" id="btn-mta">
+        ${st.pulpExposed && !st.mtaCapped ? `<span class="next-pill">Acil</span>` : ""}
+        <span class="t-name">🩸 MTA Kuafaj</span>
+        <span class="t-sub">${st.mtaCapped ? "✓ Pulpa korundu" : "Direkt kuafaj"}</span>
       </button>
     </div>
-    ${
-      st.pulpExposed
-        ? `<button type="button" id="btn-mta" class="btn ${st.mtaCapped ? "btn-ok" : "btn-danger pulse-cta"}">${st.mtaCapped ? "✓ MTA Kuafaj Tamam" : "🩸 MTA Direkt Kuafaj"}</button>`
-        : ""
-    }
 
     <div class="dock-title" style="margin-top:2px">Endodonti (Kanal)</div>
     <div class="tool-grid">
@@ -478,23 +460,18 @@ function renderRightRail(force = false): void {
     showToast("Çürük boyası sürüldü: magenta alanlar enfekte dentin!", "warn");
     renderRightRail(true);
   });
-  $("btn-dam-quick").addEventListener("click", () => {
-    rubberDamPlaced = !rubberDamPlaced;
-    mouth.setRubberDamVisible(rubberDamPlaced);
-    audio.playClampClick();
-    showToast(rubberDamPlaced ? "Rubber Dam yerleştirildi." : "Rubber Dam çıkarıldı.");
-    updateChecklist();
+  $("btn-mta").addEventListener("click", () => {
+    audio.unlock();
+    if (!st.pulpExposed) {
+      audio.playTap();
+      showToast("Pulpa açık değil — MTA gerekmez.");
+      return;
+    }
+    mouth.cavity.applyMTACap();
+    audio.playStamp(true);
+    showToast("MTA direkt kuafaj uygulandı!");
     renderRightRail(true);
   });
-  const mtaBtn = document.getElementById("btn-mta");
-  if (mtaBtn) {
-    mtaBtn.addEventListener("click", () => {
-      mouth.cavity.applyMTACap();
-      audio.playStamp(true);
-      showToast("MTA direkt kuafaj uygulandı!");
-      renderRightRail(true);
-    });
-  }
   $("btn-irrigate").addEventListener("click", () => {
     audio.unlock();
     const ok = mouth.cavity.applyEndoIrrigation();
@@ -605,7 +582,6 @@ function loadCase(idx: number): void {
   chosenDiagnosis = null;
   chosenTech = "none";
   chosenSol = "none";
-  rubberDamPlaced = false;
   painEvents = 0;
   treatmentCamInitialized = false;
   lastTraySig = "";
@@ -663,7 +639,7 @@ function showShiftReport(): void {
   const verdicts: Record<LetterGrade, string> = {
     S: "Kusursuz nöbet! Asistanlık değil uzmanlık seviyesinde temiz protokol.",
     A: "Çok güçlü klinik performans. Küçük detaylara dikkatle S damgası çok yakın!",
-    B: "İyi gidiyorsun. İzolasyon, irrigasyon ve kapanış kontrollerini aksatma.",
+    B: "İyi gidiyorsun. Anestezi, irrigasyon ve kapanış kontrollerini aksatma.",
     C: "Orta düzey nöbet. Röntgen okuma ve endodonti kapama adımlarını pekiştir.",
     F: "Nöbet zor geçti — hastaları atlamadan ve dişi açık bırakmadan tekrar dene!",
   };
@@ -707,7 +683,6 @@ function finishCase(): void {
   const metrics: CaseMetrics = {
     diagnosisCorrect: chosenDiagnosis === c.correctDiagnosis,
     anesthesiaCorrect: isAnesthesiaCorrect(),
-    rubberDamPlaced,
     cariesRemainingPct: st.cariesRemainingPct,
     soundRemovedPct: st.soundRemovedPct,
     pulpExposed: st.pulpExposed,

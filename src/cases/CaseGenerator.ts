@@ -340,10 +340,6 @@ export function evaluateCase(c: DentalCase, m: CaseMetrics): CaseEvaluation {
         notes.push("Anestezi protokolü uygun değildi.");
       }
     }
-    if (!m.rubberDamPlaced) {
-      score -= 10;
-      notes.push("Rubber Dam izolasyonu atlandı — tükürük kontaminasyonu riski.");
-    }
     if (m.cariesRemainingPct > 12) {
       score -= Math.min(28, Math.round(m.cariesRemainingPct * 0.45));
       notes.push(`Kavite tabanında %${Math.round(m.cariesRemainingPct)} enfekte çürük kaldı (çürük boyası kullan).`);

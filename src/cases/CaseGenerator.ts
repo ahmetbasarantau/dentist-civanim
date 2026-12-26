@@ -35,7 +35,22 @@ const NAMES = [
   "Emre Çelik",
   "İrem Koç",
   "Kerem Aksoy",
+  "Melis Yıldız",
+  "Ege Karaca",
+  "Sude Polat",
+  "Barış Erdoğan",
+  "Nazlı Güneş",
+  "Kaan Özkan",
 ];
+
+function shuffle<T>(arr: T[], rng: () => number): T[] {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 const TOOTH_INFO: Record<ToothFamily, { fdi: number; label: string; canals: string[]; ianb: boolean }> = {
   molar_46: { fdi: 46, label: "Alt Sağ 1. Molar (46)", canals: ["MB", "ML", "D"], ianb: true },
@@ -123,35 +138,62 @@ const TEMPLATES: Template[] = [
 ];
 
 export function generateShift(daily = false, seedOverride?: number): DentalCase[] {
-  const seed = seedOverride ?? (daily ? todaySeed() : Math.floor(Math.random() * 1_000_000));
+  const seed =
+    seedOverride ??
+    (daily
+      ? todaySeed()
+      : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
   const rng = mulberry32(seed);
   const families: ToothFamily[] = ["molar_46", "premolar_14", "incisor_11"];
   const cases: DentalCase[] = [];
 
-  // Ensure rich variety: 1 moderate molar, 1 deep trap (hypertension), 1 endo, 1 premolar/incisor, 1 sound/endo
-  const plan: Array<{ fam: ToothFamily; tplIdx: number; htn?: boolean }> = [
-    { fam: "molar_46", tplIdx: 0, htn: false },
-    { fam: "premolar_14", tplIdx: 1, htn: true },
-    { fam: "molar_46", tplIdx: 2, htn: false },
-    { fam: "incisor_11", tplIdx: rng() > 0.5 ? 3 : 0, htn: rng() > 0.55 },
-    { fam: families[Math.floor(rng() * 3)], tplIdx: rng() > 0.35 ? 4 : 3, htn: false },
-  ];
+  // Balanced & Fisher-Yates shuffled pools so Patient 1 can be molar_46, premolar_14, OR incisor_11!
+  const toothPool = shuffle<ToothFamily>(
+    [
+      "molar_46",
+      "premolar_14",
+      "incisor_11",
+      families[Math.floor(rng() * families.length)],
+      families[Math.floor(rng() * families.length)],
+    ],
+    rng
+  );
+  const tplPool = shuffle<number>([0, 1, 2, 3, 4], rng);
+  const namePool = shuffle<string>(NAMES, rng);
 
-  for (let i = 0; i < plan.length; i++) {
-    const p = plan[i];
-    const tpl = TEMPLATES[p.tplIdx];
-    const tInfo = TOOTH_INFO[p.fam];
-    const isHtn = !!p.htn;
-    const radKey = `${p.fam}_${tpl.caseType}`;
+  // Pick 1 guaranteed non-sound case (+ 35% chance for a 2nd) for uncontrolled hypertension trap
+  const nonSoundIndices = shuffle(
+    tplPool.map((tplIdx, i) => (TEMPLATES[tplIdx].diagnosis !== "sound_monitor" ? i : -1)).filter((i) => i >= 0),
+    rng
+  );
+  const htnSlots = new Set<number>();
+  if (nonSoundIndices.length > 0) htnSlots.add(nonSoundIndices[0]);
+  if (nonSoundIndices.length > 1 && rng() < 0.35) htnSlots.add(nonSoundIndices[1]);
+
+  for (let i = 0; i < 5; i++) {
+    const fam = toothPool[i];
+    const tpl = TEMPLATES[tplPool[i]];
+    const tInfo = TOOTH_INFO[fam];
+    const isHtn = htnSlots.has(i);
+    const radKey = `${fam}_${tpl.caseType}`;
+    const blackClass: DentalCase["blackClass"] =
+      tpl.diagnosis === "sound_monitor"
+        ? "— (Sağlam)"
+        : fam === "incisor_11"
+          ? tpl.caseType === "caries_dentin_moderate" || tpl.caseType === "caries_enamel_shallow"
+            ? "Black V"
+            : "Black III"
+          : tpl.blackClass;
+
     cases.push({
       id: `case_${seed}_${i + 1}`,
-      patientName: NAMES[(i * 2 + Math.floor(rng() * 3)) % NAMES.length],
+      patientName: namePool[i],
       age: 19 + Math.floor(rng() * 44),
-      toothFamily: p.fam,
+      toothFamily: fam,
       fdi: tInfo.fdi,
       toothLabel: tInfo.label,
       caseType: tpl.caseType,
-      blackClass: tpl.blackClass,
+      blackClass,
       chiefComplaint: tpl.complaint,
       systemicAlert: isHtn ? "Kontrolsüz Hipertansiyon (178/104 mmHg)" : null,
       requiresPlainAnesthetic: isHtn,

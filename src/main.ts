@@ -26,7 +26,7 @@ app.innerHTML = `
   <div id="start-overlay" class="start-overlay">
     <div class="start-card">
       <div class="brand-pill">🦷 POLİKLİNİK NÖBETİ</div>
-      <h1>Dental Shift</h1>
+      <h1>Dentist Civanım</h1>
       <p>Hastayı muayene et, doğru tanıyı koy, anestezi ve Rubber Dam hazırla; tüm aletlerin elinin altında olduğu tedavi tepsisiyle vakayı bitir!</p>
       <div class="flow-steps">
         <span>1. Muayene</span>

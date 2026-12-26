@@ -288,46 +288,53 @@ export class MouthScene {
   }
 
   /**
-   * Builds a clean, NATURAL, FLAT RESTING tongue tucked comfortably inside LowerJaw.
-   * Explicitly avoids any raised, curled, or sticking-out tongue silhouette!
+   * Builds a clean, NATURAL, FLAT RESTING tongue following the exact ~33° downward slope
+   * of LowerJaw with generous lingual clearance behind every tooth (ZERO clipping!).
    */
   private buildRestingTongue(tmjPivot: [number, number, number]): void {
-    const geom = new THREE.SphereGeometry(1.0, 36, 22);
+    const geom = new THREE.SphereGeometry(1.0, 40, 24);
     const pos = geom.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i);
-      let y = pos.getY(i);
-      let z = pos.getZ(i);
-      // Wide posterior, gently tapered anterior tip, VERY flat resting profile
-      const zNorm = z; // -1 back, +1 tip
-      const width = 1.85 * (1.0 - 0.30 * Math.max(0, zNorm));
-      x *= width;
-      z *= 2.35;
-      // Flatten top smoothly with delicate dorsal median sulcus
-      if (y > 0) {
-        y *= 0.34;
-        const sulcus = 0.045 * Math.exp(-(x * x) / 0.14);
-        y -= sulcus;
+      const xUnit = pos.getX(i);
+      const yUnit = pos.getY(i);
+      const zUnit = pos.getZ(i); // -1 back, +1 anterior tip
+
+      // Span strictly from posterior base (-1.92) to rounded tip (+0.72), well behind incisor lingual wall (+0.85)
+      const zWorld = -0.60 + zUnit * 1.32;
+      const t = Math.max(0, Math.min(1, (zWorld + 1.92) / 2.64)); // 0 back -> 1 tip
+
+      // Arch-matched half-width staying well inside molars, premolars, canines & incisors
+      const halfW = 1.24 * (1.0 - 0.62 * t * t);
+      const xWorld = xUnit * halfW;
+
+      // Exact mandibular floor slope: Y_floor(z) ≈ -2.30 - 0.64 * z
+      const yCenter = -2.30 - 0.64 * zWorld;
+      let yOff: number;
+      if (yUnit > 0) {
+        yOff = yUnit * (0.24 * (1.0 - 0.35 * t)) - 0.04 * Math.exp(-(xWorld * xWorld) / 0.12);
       } else {
-        y *= 0.28;
+        yOff = yUnit * 0.26;
       }
-      // Subtle downward slope toward anterior tip (patient resting tongue!)
-      y -= 0.18 * Math.max(0, zNorm);
-      pos.setXYZ(i, x, y, z);
+
+      pos.setXYZ(
+        i,
+        xWorld - tmjPivot[0],
+        yCenter + yOff - tmjPivot[1],
+        zWorld - tmjPivot[2]
+      );
     }
     geom.computeVertexNormals();
 
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xc96b72,
-      roughness: 0.34,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.14,
+      color: 0xc26870,
+      roughness: 0.46,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
       metalness: 0.0,
     });
     const tongue = new THREE.Mesh(geom, mat);
     tongue.name = "resting_tongue";
-    // Seat cleanly inside lower arch floor (flat resting patient posture, NEVER raised!)
-    tongue.position.set(0 - tmjPivot[0], -2.05 - tmjPivot[1], -0.45 - tmjPivot[2]);
+    tongue.position.set(0, 0, 0);
     tongue.receiveShadow = true;
     this.lowerJawPivot.add(tongue);
   }

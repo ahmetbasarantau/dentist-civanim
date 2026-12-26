@@ -183,11 +183,11 @@ export class CavityEngine {
     this.highSpot.fill(0);
 
     // Restore previous host jaw vertices before configuring a new tooth/case
+    // (original GLB normals are preserved untouched, eliminating dark steep-normal rim cliffs)
     if (this.hostJaw && this.hostOriginalPos) {
       const prevAttr = this.hostJaw.geometry.attributes.position as THREE.BufferAttribute;
       (prevAttr.array as Float32Array).set(this.hostOriginalPos);
       prevAttr.needsUpdate = true;
-      this.hostJaw.geometry.computeVertexNormals();
     }
     this.hostJaw = targetJaw;
     const jawPosAttr = targetJaw.geometry.attributes.position as THREE.BufferAttribute;
@@ -372,24 +372,39 @@ export class CavityEngine {
     const nx = this.drillNormal.x;
     const ny = this.drillNormal.y;
     const nz = this.drillNormal.z;
-    const recessDepth = this.maxDepth + 0.16;
+    const eps = 0.03;
     let moved = false;
+
+    const effAt = (u: number, v: number): number => {
+      const d = this.bilerp(this.depth, u, v);
+      const c = this.bilerp(this.compFill, u, v);
+      return Math.max(0, d * (1.0 - c * 0.92));
+    };
 
     for (let k = 0; k < this.seatVerts.length; k++) {
       const sv = this.seatVerts[k];
       const localDepth = this.bilerp(this.depth, sv.u, sv.v);
+      const localComp = this.bilerp(this.compFill, sv.u, sv.v);
+      const maxEffD = Math.max(
+        effAt(sv.u, sv.v),
+        effAt(sv.u - eps, sv.v),
+        effAt(sv.u + eps, sv.v),
+        effAt(sv.u, sv.v - eps),
+        effAt(sv.u, sv.v + eps)
+      );
       const localAct = Math.max(
         localDepth,
         this.bilerp(this.cariesLeft, sv.u, sv.v) * 1.1,
         this.bilerp(this.affectedLeft, sv.u, sv.v) * 0.9,
-        this.bilerp(this.compFill, sv.u, sv.v)
+        localComp
       );
       let tx = sv.ox;
       let ty = sv.oy;
       let tz = sv.oz;
-      if (localAct > 0.28) {
-        const w = this.smoothstep(0.28, 0.56, localAct);
-        const shift = -recessDepth * w;
+      if (maxEffD > 0.03 && localAct > 0.18) {
+        const wDepth = this.smoothstep(0.03, 0.12, maxEffD);
+        const wMask = this.smoothstep(0.18, 0.38, localAct);
+        const shift = -(maxEffD * this.maxDepth + 0.065) * wDepth * wMask;
         tx += nx * shift;
         ty += ny * shift;
         tz += nz * shift;
@@ -403,9 +418,10 @@ export class CavityEngine {
         moved = true;
       }
     }
+    // Intentionally DO NOT call computeVertexNormals() on hostJaw so the original smooth
+    // optical-scan normals stay intact with ZERO dark sawtooth cliff shadows at the caries rim.
     if (moved) {
       jawPosAttr.needsUpdate = true;
-      this.hostJaw.geometry.computeVertexNormals();
     }
   }
 

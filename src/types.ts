@@ -76,7 +76,7 @@ export interface DentalCase {
   fdi: number;
   toothLabel: string;
   caseType: ClinicalCaseType;
-  blackClass: "— (Sağlam)" | "Black I" | "Black II" | "Black V";
+  blackClass: "— (Sağlam)" | "Black I" | "Black II" | "Black III" | "Black V";
   chiefComplaint: string;
   systemicAlert: string | null;
   requiresPlainAnesthetic: boolean;
